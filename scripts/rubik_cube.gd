@@ -33,14 +33,21 @@ var history: Array = []
 var scramble_length := 0
 var is_scrambled := false
 
+## Coups en attente : [axe, tranche, sens, enregistré ?, durée]
 var _queue: Array = []
+var _tween: Tween
 var _sticker_materials: Array[StandardMaterial3D] = []
 var _body_material: StandardMaterial3D
 
 
 func build(n: int) -> void:
-	for c in cubies:
-		c.queue_free()
+	# Un coup est peut-être en train de tourner : on l'arrête, sinon il finirait
+	# sur des petits cubes déjà effacés.
+	if _tween:
+		_tween.kill()
+		_tween = null
+	for child in get_children():  # les petits cubes, et le pivot d'un coup en cours
+		child.queue_free()
 	cubies.clear()
 	history.clear()
 	_queue.clear()
@@ -121,16 +128,21 @@ func _make_cubie(pos: Vector3, half: float) -> Node3D:
 ## Ajoute un coup à la file d'attente (animé).
 func queue_move(axis: int, layer: int, dir: int, record := true) -> void:
 	if _queue.size() < 3 or not record:
-		_queue.append([axis, layer, dir, record])
+		_queue.append([axis, layer, dir, record, turn_duration])
+
+
+## Vrai tant qu'un coup tourne ou attend son tour.
+func has_pending_moves() -> bool:
+	return busy or not _queue.is_empty()
 
 
 func _process(_delta: float) -> void:
 	if not busy and not _queue.is_empty():
 		var m: Array = _queue.pop_front()
-		_do_move(m[0], m[1], m[2], true, m[3])
+		_do_move(m[0], m[1], m[2], true, m[3], m[4])
 
 
-func _do_move(axis: int, layer: int, dir: int, animate: bool, record: bool) -> void:
+func _do_move(axis: int, layer: int, dir: int, animate: bool, record: bool, duration := -1.0) -> void:
 	var pivot := Node3D.new()
 	add_child(pivot)
 	for c in cubies:
@@ -144,15 +156,15 @@ func _do_move(axis: int, layer: int, dir: int, animate: bool, record: bool) -> v
 
 	if animate:
 		busy = true
-		var tween := create_tween()
-		tween.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tween.tween_method(
+		_tween = create_tween()
+		_tween.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		_tween.tween_method(
 			func(t: float): pivot.transform.basis = Basis(axis_vec, t),
-			0.0, angle, turn_duration)
-		await tween.finished
+			0.0, angle, duration if duration > 0.0 else turn_duration)
+		_tween.tween_callback(_finish_move.bind(pivot))
 	else:
 		pivot.transform.basis = Basis(axis_vec, angle)
-	_finish_move(pivot)
+		_finish_move(pivot)
 
 
 func _finish_move(pivot: Node3D) -> void:
@@ -163,6 +175,7 @@ func _finish_move(pivot: Node3D) -> void:
 		var b := c.transform.basis
 		c.transform.basis = Basis(b.x.round(), b.y.round(), b.z.round())
 	pivot.queue_free()
+	_tween = null
 	busy = false
 	move_finished.emit()
 	if is_scrambled and is_solved():
@@ -180,6 +193,9 @@ func scramble(moves: int) -> void:
 		last_axis = axis
 		var layer: int = layers.pick_random()
 		_do_move(axis, layer, [-1, 1].pick_random(), false, true)
+	# Très rare : le mélange retombe sur un cube résolu. On ajoute un coup.
+	while is_solved():
+		_do_move(randi() % 3, layers.pick_random(), 1, false, true)
 	scramble_length = history.size()
 	is_scrambled = true
 
@@ -193,7 +209,8 @@ func valid_layers() -> Array:
 
 ## Annule le dernier coup du joueur (pas ceux du mélange).
 func undo() -> void:
-	if busy or history.size() <= scramble_length:
+	# On attend que les coups en cours soient finis, sinon on annulerait le mauvais.
+	if has_pending_moves() or history.size() <= scramble_length:
 		return
 	var m: Array = history.pop_back()
 	queue_move(m[0], m[1], -m[2], false)
@@ -202,12 +219,10 @@ func undo() -> void:
 ## Outil de debug : annule tous les coups, mélange compris.
 func debug_solve() -> void:
 	_queue.clear()
-	turn_duration = 0.05
 	while not history.is_empty():
 		var m: Array = history.pop_back()
-		_queue.append([m[0], m[1], -m[2], false])
-	await get_tree().create_timer(0.06 * _queue.size() + 0.3).timeout
-	turn_duration = 0.18
+		_queue.append([m[0], m[1], -m[2], false, 0.05])
+	scramble_length = 0
 
 
 ## Ajoute des coups au hasard pendant la partie (quand « il » touche au cube).
@@ -217,7 +232,7 @@ func corrupt(moves: int) -> void:
 		var axis := randi() % 3
 		var layer: int = layers.pick_random()
 		var dir: int = [-1, 1].pick_random()
-		_queue.append([axis, layer, dir, true])
+		_queue.append([axis, layer, dir, true, turn_duration])
 
 
 func is_solved() -> bool:
@@ -249,8 +264,15 @@ func move_from_drag(hit_body: Node, hit_normal: Vector3, drag_dir: Vector3) -> v
 	var rot_axis := hit_normal.cross(drag_dir)
 	var axis := _axis_of(rot_axis)
 	var dir := 1 if rot_axis[axis] > 0 else -1
-	var layer := roundi(cubie.position[axis] * 2.0)
+	# Position du petit cube telle qu'on la voit (il est peut-être en train de tourner).
+	var layer := _layer_of(to_local(cubie.global_position)[axis])
 	queue_move(axis, layer, dir)
+
+
+## Tranche (coordonnée x2) la plus proche d'une coordonnée, toujours valide.
+func _layer_of(coord: float) -> int:
+	var i := clampi(roundi(coord + (size - 1) / 2.0), 0, size - 1)
+	return 2 * i - (size - 1)
 
 
 static func _axis_of(v: Vector3) -> int:

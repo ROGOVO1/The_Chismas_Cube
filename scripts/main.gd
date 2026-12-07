@@ -58,6 +58,7 @@ var letter_label: Label
 var pause_root: Control
 var pause_box: VBoxContainer
 var _hint_time := 14.0
+var _letter_tween: Tween
 var wind: AudioStreamPlayer
 
 
@@ -88,12 +89,12 @@ func _ready() -> void:
 
 	_build_ui()
 	GameState.money_changed.connect(func(_m): _refresh_ui())
-	GameState.sizes_changed.connect(_refresh_ui)
+	GameState.sizes_changed.connect(_on_sizes_changed)
 	Settings.changed.connect(_apply_settings)
 	_apply_settings()
 
 	_new_cube(GameState.unlocked_sizes.max())
-	_set_mode(Mode.WALK)
+	_set_mode(Mode.WALK, false)
 
 	# Sons d'ambiance : musique douce, feu de cheminée (en 3D), vent dehors
 	Sound.play_music("music_box", -16.0, 3.0)
@@ -153,6 +154,14 @@ func _default_distance() -> float:
 	return _cube_width() * 2.6 + 0.5
 
 
+func _min_distance() -> float:
+	return _cube_width() * 1.4 + 0.3
+
+
+func _max_distance() -> float:
+	return _cube_width() * 4.5 + 1.5
+
+
 func _new_cube(size: int) -> void:
 	current_size = size
 	cube.rotation = Vector3.ZERO
@@ -186,7 +195,8 @@ func _on_move_finished() -> void:
 
 ## Le cube rétrécit, file dans le feu de la cheminée et monte vers le Père Noël.
 func _on_send_pressed() -> void:
-	if delivering or not cube.is_solved():
+	# Pas pendant qu'un coup tourne encore : le cube pourrait être mélangé à l'arrivée.
+	if delivering or cube.has_pending_moves() or not cube.is_solved():
 		return
 	delivering = true
 	send_button.disabled = true
@@ -202,11 +212,12 @@ func _on_send_pressed() -> void:
 	await tween.finished
 	var letter := GameState.deliver(current_size)
 	_show_letter(letter)
-	_new_cube(current_size)
+	# (si la sauvegarde a été effacée pendant l'envoi, cette taille n'est plus débloquée)
+	_new_cube(current_size if GameState.is_unlocked(current_size) else GameState.unlocked_sizes.max())
 
 
 func _on_size_pressed(size: int) -> void:
-	if delivering or cube.busy:
+	if delivering:
 		return
 	if GameState.is_unlocked(size) or GameState.try_unlock(size):
 		_new_cube(size)
@@ -214,11 +225,20 @@ func _on_size_pressed(size: int) -> void:
 		_set_status("Pas assez d'or pour le %dx%d (il faut %d)." % [size, size, GameState.price_for(size)])
 
 
+## Appelé quand on débloque une taille... ou quand la sauvegarde est effacée
+## depuis le menu pause : dans ce cas on revient à un cube encore débloqué.
+func _on_sizes_changed() -> void:
+	_refresh_ui()
+	if not delivering and not GameState.is_unlocked(current_size):
+		_new_cube(GameState.unlocked_sizes.max())
+
+
 # --- Modes --------------------------------------------------------------------
 
-func _set_mode(new_mode: Mode) -> void:
+func _set_mode(new_mode: Mode, with_sound := true) -> void:
 	mode = new_mode
-	Sound.play("click", -10.0)
+	if with_sound:
+		Sound.play("click", -10.0)
 	var walking := mode == Mode.WALK
 	walk_hud.visible = walking
 	solve_ui.visible = not walking
@@ -288,10 +308,21 @@ func _update_walk_hud(delta: float) -> void:
 
 
 func _update_solve_camera(delta: float) -> void:
-	# On empêche la caméra de passer sous le plancher.
-	var max_pitch := asin(clampf((cube_home.y - 0.25) / distance, -1.0, 1.0))
-	pitch = clampf(pitch, -1.35, minf(max_pitch, 1.2))
-	var offset := Vector3(cos(pitch) * sin(yaw), -sin(pitch), cos(pitch) * cos(yaw)) * distance
+	# La caméra ne doit passer ni sous le plancher ni dans le plafond.
+	# Si elle irait trop haut (ou trop bas), elle se rapproche du cube.
+	var room_up := Workshop.HEIGHT - 0.4 - cube_home.y
+	var room_down := cube_home.y - 0.25
+	var min_d := _min_distance()
+	pitch = clampf(pitch,
+		-minf(asin(clampf(room_up / min_d, 0.0, 1.0)), 1.35),
+		minf(asin(clampf(room_down / min_d, 0.0, 1.0)), 1.2))
+	var height := -sin(pitch)  # > 0 : la caméra est au-dessus du cube
+	var d := distance
+	if height > 0.001:
+		d = minf(d, room_up / height)
+	elif height < -0.001:
+		d = minf(d, room_down / -height)
+	var offset := Vector3(cos(pitch) * sin(yaw), -sin(pitch), cos(pitch) * cos(yaw)) * d
 	var target := Transform3D(Basis(), cube_home + offset).looking_at(cube_home, Vector3.UP)
 	if _blend < 1.0:
 		_blend = minf(_blend + delta / 0.6, 1.0)
@@ -334,16 +365,17 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif mb.button_index == MOUSE_BUTTON_RIGHT:
 			_orbiting = mb.pressed
 		elif mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
-			distance = maxf(distance - w * 0.15, w * 1.4 + 0.3)
+			distance = maxf(distance - w * 0.15, _min_distance())
 		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
-			distance = minf(distance + w * 0.15, w * 4.5 + 1.5)
+			distance = minf(distance + w * 0.15, _max_distance())
 
 	elif event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
 		if _orbiting:
+			# screen_relative : même vitesse en fenêtre et en plein écran
 			var sens := 0.006 * Settings.mouse_sensitivity
-			yaw -= mm.relative.x * sens
-			pitch = clampf(pitch - mm.relative.y * sens, -1.35, 1.2)
+			yaw -= mm.screen_relative.x * sens
+			pitch = clampf(pitch - mm.screen_relative.y * sens, -1.35, 1.2)
 		elif _drag_body and not _drag_used:
 			var drag := mm.position - _drag_start
 			if drag.length() > DRAG_THRESHOLD:
@@ -351,8 +383,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				_apply_drag(drag)
 
 	elif event is InputEventKey and event.is_pressed() and not event.is_echo():
+		if delivering:
+			return  # le cube est déjà parti : on n'y touche plus
 		var key := event as InputEventKey
-		if key.keycode == KEY_Z and key.ctrl_pressed:
+		if key.keycode == KEY_Z and key.is_command_or_control_pressed():
 			cube.undo()
 		elif key.physical_keycode == KEY_QUOTELEFT or key.keycode == KEY_QUOTELEFT:
 			# Touche ` (en haut à gauche, sous Échap)
@@ -516,7 +550,7 @@ func _build_solve_ui(root: Control) -> void:
 	send_button.pressed.connect(_on_send_pressed)
 	bottom.add_child(send_button)
 	var leave := UIStyle.button("Quitter le poste (%s)" % Player.key_label(KEY_E), 20, Vector2(220, 48))
-	leave.pressed.connect(_set_mode.bind(Mode.WALK))
+	leave.pressed.connect(_set_mode.bind(Mode.WALK, false))  # le bouton fait déjà « clic »
 	bottom.add_child(leave)
 	bottom.add_child(_label(
 		"Clic gauche + glisser sur le cube : tourner une tranche   |   Clic droit (ou glisser à côté) : tourner autour\n" +
@@ -614,7 +648,10 @@ func _show_letter(text: String) -> void:
 	letter_label.text = "Lettre du Père Noël :\n\n« %s »" % text
 	letter_panel.visible = true
 	letter_panel.modulate.a = 1.0
-	var tween := create_tween()
-	tween.tween_interval(3.5)
-	tween.tween_property(letter_panel, "modulate:a", 0.0, 1.0)
-	tween.tween_callback(func(): letter_panel.visible = false)
+	# Une nouvelle lettre remplace l'ancienne (sinon l'ancienne la ferait disparaître trop tôt).
+	if _letter_tween:
+		_letter_tween.kill()
+	_letter_tween = create_tween()
+	_letter_tween.tween_interval(3.5)
+	_letter_tween.tween_property(letter_panel, "modulate:a", 0.0, 1.0)
+	_letter_tween.tween_callback(func(): letter_panel.visible = false)

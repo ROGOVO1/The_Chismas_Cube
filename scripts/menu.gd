@@ -10,6 +10,7 @@ var lamp: OmniLight3D
 var menu_box: VBoxContainer
 var ui_root: Control
 var title: Label
+var info_label: Label
 var _time := 0.0
 var _move_timer := 0.0
 var _flicker := 0.0
@@ -139,10 +140,16 @@ func _build_ui() -> void:
 	quit.pressed.connect(func(): get_tree().quit())
 	menu_box.add_child(quit)
 
-	if GameState.deliveries > 0:
-		var info := UIStyle.label(
-			"Or : %d   |   Cubes livrés : %d" % [GameState.money, GameState.deliveries], 18, Color(1, 1, 1, 0.85), 5)
-		menu_box.add_child(info)
+	info_label = UIStyle.label("", 18, Color(1, 1, 1, 0.85), 5)
+	menu_box.add_child(info_label)
+	_refresh_info()
+	# Mis à jour si on efface la sauvegarde dans les paramètres.
+	GameState.money_changed.connect(func(_m): _refresh_info())
+
+
+func _refresh_info() -> void:
+	info_label.text = "Or : %d   |   Cubes livrés : %d" % [GameState.money, GameState.deliveries]
+	info_label.visible = GameState.deliveries > 0 or GameState.money > 0
 
 
 func _open_settings() -> void:

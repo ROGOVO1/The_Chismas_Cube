@@ -48,9 +48,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseMotion:
 		var motion := event as InputEventMouseMotion
+		# screen_relative : la souris va à la même vitesse en fenêtre et en plein écran
 		var sens := 0.0025 * Settings.mouse_sensitivity
-		rotate_y(-motion.relative.x * sens)
-		_pitch = clampf(_pitch - motion.relative.y * sens, deg_to_rad(-85), deg_to_rad(85))
+		rotate_y(-motion.screen_relative.x * sens)
+		_pitch = clampf(_pitch - motion.screen_relative.y * sens, deg_to_rad(-85), deg_to_rad(85))
 		head.rotation.x = _pitch
 
 

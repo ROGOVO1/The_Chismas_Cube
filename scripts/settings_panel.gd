@@ -6,6 +6,7 @@ signal closed
 
 var _reset_button: Button
 var _reset_armed := false
+var _fullscreen: CheckButton
 
 
 func _ready() -> void:
@@ -28,14 +29,20 @@ func _ready() -> void:
 
 	var fs_row := HBoxContainer.new()
 	vbox.add_child(fs_row)
-	var fs_label := UIStyle.label("Plein écran", 22)
+	var fs_label := UIStyle.label("Plein écran (F11)", 22)
 	fs_label.custom_minimum_size.x = 240
 	fs_row.add_child(fs_label)
-	var fs := CheckButton.new()
-	fs.focus_mode = Control.FOCUS_NONE
-	fs.button_pressed = Settings.fullscreen
-	fs.toggled.connect(func(on: bool): Settings.set_value("fullscreen", on))
-	fs_row.add_child(fs)
+	_fullscreen = CheckButton.new()
+	_fullscreen.focus_mode = Control.FOCUS_NONE
+	_fullscreen.button_pressed = Settings.fullscreen
+	_fullscreen.toggled.connect(func(on: bool): Settings.set_value("fullscreen", on))
+	fs_row.add_child(_fullscreen)
+	if not Settings.can_change_window_mode():
+		# Dans l'onglet « Jeu » de l'éditeur, la fenêtre ne peut pas changer de mode.
+		_fullscreen.disabled = true
+		fs_row.add_child(UIStyle.label("(pas dans l'éditeur)", 16, Color(1, 1, 1, 0.6), 4))
+	# F11 peut changer le plein écran pendant que le panneau est ouvert.
+	Settings.changed.connect(func(): _fullscreen.set_pressed_no_signal(Settings.fullscreen))
 
 	_reset_button = UIStyle.button("Effacer la sauvegarde", 20, Vector2(0, 44))
 	_reset_button.pressed.connect(_on_reset_pressed)

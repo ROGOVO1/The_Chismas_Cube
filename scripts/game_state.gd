@@ -91,9 +91,21 @@ func load_game() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(SAVE_PATH) != OK:
 		return
-	money = cfg.get_value("game", "money", 0)
-	unlocked_sizes = cfg.get_value("game", "unlocked_sizes", [2])
-	deliveries = cfg.get_value("game", "deliveries", 0)
+	# On vérifie ce qu'on lit : une sauvegarde abîmée ne doit pas planter le jeu.
+	money = _read_int(cfg, "money")
+	deliveries = _read_int(cfg, "deliveries")
+	var sizes: Array = [2]
+	var saved: Variant = cfg.get_value("game", "unlocked_sizes", [2])
+	if saved is Array:
+		for v in saved:
+			if (v is int or v is float) and int(v) in CUBES and int(v) not in sizes:
+				sizes.append(int(v))
+	unlocked_sizes = sizes
+
+
+func _read_int(cfg: ConfigFile, key: String) -> int:
+	var v: Variant = cfg.get_value("game", key, 0)
+	return maxi(int(v), 0) if (v is int or v is float) else 0
 
 
 func reset_save() -> void:

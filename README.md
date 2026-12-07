@@ -16,6 +16,10 @@ mais l'atelier devient de plus en plus inquiétant.
 Dans **Paramètres** : volume, musique, luminosité, sensibilité de la souris, plein écran et
 effacement de la sauvegarde.
 
+Le plein écran (**F11**) ne marche pas quand le jeu s'affiche dans l'onglet « Jeu » de
+l'éditeur : c'est une limite de Godot. Pour l'essayer, désactive l'option « Intégrer le jeu »
+(*Embed Game*) de cet onglet, ou exporte le jeu.
+
 ## Contrôles
 
 **En te promenant** (vue à la première personne) :
@@ -28,6 +32,7 @@ effacement de la sauvegarde.
 | Sauter | Espace |
 | Résoudre le cube (près du socle) | E |
 | Pause (reprendre, paramètres, menu) | Échap |
+| Plein écran | F11 |
 
 **Au poste de résolution** :
 

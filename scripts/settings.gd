@@ -24,10 +24,38 @@ func apply() -> void:
 	AudioServer.set_bus_volume_db(music_bus, linear_to_db(maxf(music_volume, 0.0001)))
 	AudioServer.set_bus_mute(music_bus, music_volume <= 0.0)
 	ensure_bus("SFX")
-	var mode := DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
-	if DisplayServer.window_get_mode() != mode:
-		DisplayServer.window_set_mode(mode)
+	_apply_window_mode()
 	changed.emit()
+
+
+## Plein écran. On ne touche à la fenêtre que si c'est vraiment nécessaire :
+## avant, une fenêtre agrandie reprenait sa petite taille à chaque réglage de volume.
+func _apply_window_mode() -> void:
+	if not can_change_window_mode():
+		return
+	var mode := DisplayServer.window_get_mode()
+	var is_fullscreen := mode == DisplayServer.WINDOW_MODE_FULLSCREEN \
+		or mode == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN
+	if fullscreen and not is_fullscreen:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	elif not fullscreen and is_fullscreen:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+
+
+## Quand le jeu est affiché à l'intérieur de l'éditeur Godot (onglet « Jeu »),
+## sa fenêtre ne peut pas passer en plein écran.
+static func can_change_window_mode() -> bool:
+	if Engine.has_method("is_embedded_in_editor") and Engine.call("is_embedded_in_editor"):
+		return false
+	return DisplayServer.get_name() != "headless"
+
+
+## F11 : plein écran, partout dans le jeu.
+func _input(event: InputEvent) -> void:
+	var key := event as InputEventKey
+	if key and key.pressed and not key.echo and key.keycode == KEY_F11 and can_change_window_mode():
+		get_viewport().set_input_as_handled()
+		set_value("fullscreen", not fullscreen)
 
 
 ## Crée un canal audio (envoyé vers « Master ») s'il n'existe pas encore.
