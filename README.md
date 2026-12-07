@@ -1,4 +1,4 @@
-# The_Chismas_Cube
+# The_Chrismas_Cube
 work in a factory where you solve rubiks cube
 
 
@@ -10,7 +10,10 @@ mais l'atelier devient de plus en plus inquiétant.
 
 1. Installe [Godot 4.3](https://godotengine.org/download) (ou plus récent).
 2. Dans Godot : **Importer** puis choisis le fichier `project.godot`.
-3. Appuie sur **F5**.
+3. Appuie sur **F5** : le menu d'accueil s'ouvre (**Commencer**, **Paramètres**, **Quitter**).
+
+Dans **Paramètres** : volume, luminosité, sensibilité de la souris, plein écran et
+effacement de la sauvegarde.
 
 ## Contrôles
 
@@ -20,6 +23,7 @@ mais l'atelier devient de plus en plus inquiétant.
 | Tourner la caméra | Clic droit + glisser (ou glisser dans le vide) |
 | Zoom | Molette |
 | Annuler | Ctrl+Z |
+| Pause (reprendre, paramètres, menu) | Échap |
 | Résoudre (debug) | F9 |
 
 ## Cubes
@@ -42,8 +46,13 @@ mais l'atelier devient de plus en plus inquiétant.
 
 ```
 project.godot
-scenes/main.tscn        Scène principale
-scripts/main.gd         Atelier, caméra, interface, peur
+scenes/menu.tscn        Menu d'accueil (scène de départ)
+scenes/main.tscn        Le jeu
+scripts/menu.gd         Menu d'accueil : cube qui flotte, neige, boutons
+scripts/main.gd         Atelier, caméra, interface, peur, menu pause
+scripts/settings.gd     Paramètres du joueur (autoload)
+scripts/settings_panel.gd  Panneau « Paramètres » (menu et pause)
+scripts/ui_style.gd     Style commun des boutons et panneaux
 scripts/rubik_cube.gd   Cube N x N (construction, rotations, détection « résolu »)
 scripts/game_state.gd   Argent, déblocages, sauvegarde (autoload)
 tests/test_cube.gd      Tests : godot --headless --path . -s tests/test_cube.gd

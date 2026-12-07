@@ -30,7 +30,8 @@ var _orbiting := false
 var lamp: OmniLight3D
 var env: Environment
 var eyes: Node3D
-var table: MeshInstance3D
+var fill_light: DirectionalLight3D
+var halo: MeshInstance3D
 var garland: Array[MeshInstance3D] = []
 var _time := 0.0
 var _blackout := 0.0
@@ -43,6 +44,9 @@ var fear_bar: ProgressBar
 var letter_panel: PanelContainer
 var letter_label: Label
 var size_buttons := {}
+var pause_root: Control
+var pause_box: VBoxContainer
+var paused := false
 
 
 func _ready() -> void:
@@ -57,6 +61,13 @@ func _ready() -> void:
 	cube.move_finished.connect(_on_move_finished)
 	_new_cube(GameState.unlocked_sizes.max())
 	_refresh_ui()
+	Settings.changed.connect(_apply_settings)
+	_apply_settings()
+
+
+func _apply_settings() -> void:
+	env.adjustment_enabled = true
+	env.adjustment_brightness = Settings.brightness
 
 
 # --- Monde ------------------------------------------------------------------
@@ -64,16 +75,16 @@ func _ready() -> void:
 func _build_world() -> void:
 	env = Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.01, 0.01, 0.02)
+	env.background_color = Color(0.42, 0.5, 0.62)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.25, 0.2, 0.3)
-	env.ambient_light_energy = 0.4
+	env.ambient_light_color = Color(0.9, 0.88, 0.95)
+	env.ambient_light_energy = 1.0
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.glow_enabled = true
-	env.glow_intensity = 1.2
+	env.glow_intensity = 1.0
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.03, 0.02, 0.04)
-	env.fog_density = 0.03
+	env.fog_light_color = Color(0.55, 0.5, 0.55)
+	env.fog_density = 0.008
 	var world_env := WorldEnvironment.new()
 	world_env.environment = env
 	add_child(world_env)
@@ -89,12 +100,18 @@ func _build_world() -> void:
 	lamp.position = Vector3(1.5, 6, 3)
 	add_child(lamp)
 
+	# Lumière d'ambiance douce pour que le cube reste toujours bien lisible.
+	fill_light = DirectionalLight3D.new()
+	fill_light.light_energy = 0.8
+	fill_light.rotation_degrees = Vector3(-35, 30, 0)
+	add_child(fill_light)
+
 	# Sol
 	var floor_mesh := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(60, 60)
 	floor_mesh.mesh = plane
-	floor_mesh.material_override = _mat(Color(0.18, 0.1, 0.06), 0.9)
+	floor_mesh.material_override = _mat(Color(0.5, 0.32, 0.2), 0.9)
 	floor_mesh.position.y = -6
 	add_child(floor_mesh)
 
@@ -103,17 +120,18 @@ func _build_world() -> void:
 	var wall_box := BoxMesh.new()
 	wall_box.size = Vector3(60, 30, 1)
 	wall.mesh = wall_box
-	wall.material_override = _mat(Color(0.25, 0.06, 0.06), 0.95)
+	wall.material_override = _mat(Color(0.72, 0.6, 0.52), 0.95)
 	wall.position = Vector3(0, 8, -14)
 	add_child(wall)
 
-	# Établi
-	table = MeshInstance3D.new()
-	var table_box := BoxMesh.new()
-	table_box.size = Vector3(12, 0.4, 7)
-	table.mesh = table_box
-	table.material_override = _mat(Color(0.35, 0.2, 0.1), 0.7)
-	add_child(table)
+	# Anneau doré sous le cube : il flotte dans les airs, sans table.
+	halo = MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.9
+	torus.outer_radius = 1.0
+	halo.mesh = torus
+	halo.material_override = _emissive(Color(1, 0.8, 0.35), 2.0)
+	add_child(halo)
 
 	_build_tree(Vector3(-9, -6, -8))
 	_build_garland()
@@ -152,7 +170,7 @@ func _build_tree(base: Vector3) -> void:
 		cm.bottom_radius = 3.0 - i * 0.8
 		cm.height = 3.0
 		cone.mesh = cm
-		cone.material_override = _mat(Color(0.03, 0.2, 0.08), 0.8)
+		cone.material_override = _mat(Color(0.08, 0.4, 0.15), 0.8)
 		cone.position = base + Vector3(0, 2.8 + i * 1.6, 0)
 		add_child(cone)
 	var star := MeshInstance3D.new()
@@ -205,7 +223,8 @@ func _new_cube(size: int) -> void:
 	cube.build(size)
 	cube.scramble(SCRAMBLE_MOVES[size])
 	cube.set_corruption(GameState.dread())
-	table.position = Vector3(0, -size / 2.0 - 0.3, 0)
+	halo.position = Vector3(0, -size / 2.0 - 0.9, 0)
+	halo.scale = Vector3.ONE * (size * 0.6 + 0.4)
 	distance = size * 2.2 + 5.0
 	tension = 0.0
 	delivering = false
@@ -261,7 +280,7 @@ func _process(delta: float) -> void:
 	var dread := GameState.dread()
 
 	# La peur monte tant que le cube n'est pas résolu.
-	if cube.is_scrambled and not delivering and send_button.disabled:
+	if cube.is_scrambled and not delivering and not paused and send_button.disabled:
 		tension += delta / TIME_LIMIT[current_size] * (1.0 + dread)
 		if tension >= 1.0:
 			_scare()
@@ -271,18 +290,22 @@ func _process(delta: float) -> void:
 	_update_eyes(dread)
 	_update_garland(dread)
 	_update_camera(delta)
+	(halo.material_override as StandardMaterial3D).emission_energy_multiplier = 1.6 + 0.6 * sin(_time * 2.0)
 
 
 func _update_lamp(delta: float, dread: float) -> void:
 	_blackout = maxf(_blackout - delta, 0.0)
-	var energy := lerpf(2.2, 0.5, tension) * lerpf(1.0, 0.6, dread)
+	var energy := lerpf(3.0, 1.0, tension) * lerpf(1.0, 0.7, dread)
 	var flicker_chance := 0.005 + tension * 0.08 + dread * 0.03
 	if _blackout > 0.0:
 		energy = 0.0
 	elif randf() < flicker_chance:
 		energy *= randf_range(0.0, 0.4)
 	lamp.light_energy = energy
-	env.ambient_light_energy = lerpf(0.4, 0.08, maxf(tension, dread * 0.5))
+	# Le jeu reste clair, mais s'assombrit un peu quand la peur monte.
+	var gloom := maxf(tension, dread * 0.5)
+	env.ambient_light_energy = 0.1 if _blackout > 0.0 else lerpf(1.0, 0.45, gloom)
+	fill_light.light_energy = 0.05 if _blackout > 0.0 else lerpf(0.8, 0.4, gloom)
 
 
 func _update_eyes(dread: float) -> void:
@@ -326,6 +349,12 @@ func _scare() -> void:
 # --- Entrées ----------------------------------------------------------------
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.is_pressed() and not event.is_echo() \
+			and (event as InputEventKey).keycode == KEY_ESCAPE:
+		_set_paused(not paused)
+		return
+	if paused:
+		return
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_LEFT:
@@ -344,8 +373,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
 		if _orbiting:
-			yaw -= mm.relative.x * 0.006
-			pitch = clampf(pitch - mm.relative.y * 0.006, -1.4, 1.4)
+			var sens := 0.006 * Settings.mouse_sensitivity
+			yaw -= mm.relative.x * sens
+			pitch = clampf(pitch - mm.relative.y * sens, -1.4, 1.4)
 		elif _drag_body and not _drag_used:
 			var drag := mm.position - _drag_start
 			if drag.length() > DRAG_THRESHOLD:
@@ -471,7 +501,7 @@ func _build_ui() -> void:
 	bottom.add_child(send_button)
 	var help := _label(
 		"  Clic gauche + glisser sur le cube : tourner une tranche   |   Clic droit (ou glisser dans le vide) : caméra\n" +
-		"  Molette : zoom   |   Ctrl+Z : annuler   |   F9 : résoudre (debug)", 14, Color(0.7, 0.7, 0.75))
+		"  Molette : zoom   |   Ctrl+Z : annuler   |   Échap : pause   |   F9 : résoudre (debug)", 14, Color(0.95, 0.95, 1.0))
 	bottom.add_child(help)
 
 	# Lettre du Père Noël
@@ -491,6 +521,63 @@ func _build_ui() -> void:
 	letter_panel.add_child(letter_label)
 	letter_panel.visible = false
 	root.add_child(letter_panel)
+
+	_build_pause_menu()
+
+
+func _build_pause_menu() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 10
+	add_child(layer)
+	pause_root = Control.new()
+	pause_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pause_root.visible = false
+	layer.add_child(pause_root)
+
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.55)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pause_root.add_child(dim)
+
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pause_root.add_child(center)
+	pause_box = VBoxContainer.new()
+	pause_box.add_theme_constant_override("separation", 16)
+	center.add_child(pause_box)
+
+	var title := UIStyle.label("Pause", 48, UIStyle.GOLD, 10)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pause_box.add_child(title)
+	var resume := UIStyle.button("Reprendre")
+	resume.pressed.connect(_set_paused.bind(false))
+	pause_box.add_child(resume)
+	var settings := UIStyle.button("Paramètres")
+	settings.pressed.connect(_open_settings)
+	pause_box.add_child(settings)
+	var to_menu := UIStyle.button("Menu principal")
+	to_menu.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/menu.tscn"))
+	pause_box.add_child(to_menu)
+
+
+func _set_paused(value: bool) -> void:
+	paused = value
+	pause_root.visible = value
+	pause_box.visible = true
+	for child in pause_root.get_children():
+		if child is SettingsPanel:
+			child.queue_free()
+	_drag_body = null
+	_orbiting = false
+
+
+func _open_settings() -> void:
+	pause_box.visible = false
+	var panel := SettingsPanel.new()
+	pause_root.add_child(panel)
+	panel.closed.connect(func():
+		panel.queue_free()
+		pause_box.visible = true)
 
 
 func _label(text: String, font_size: int, color: Color) -> Label:

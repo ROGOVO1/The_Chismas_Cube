@@ -1,0 +1,180 @@
+extends Node3D
+## Menu d'accueil : Commencer, Paramètres, Quitter.
+## En fond : un cube qui flotte et se mélange tout seul sous la neige.
+
+const GAME_SCENE := "res://scenes/main.tscn"
+
+var cube: RubikCube
+var env: Environment
+var lamp: OmniLight3D
+var menu_box: VBoxContainer
+var ui_root: Control
+var title: Label
+var _time := 0.0
+var _move_timer := 0.0
+var _flicker := 0.0
+var _next_flicker := 8.0
+
+
+func _ready() -> void:
+	randomize()
+	_build_world()
+	_build_ui()
+	Settings.changed.connect(_apply_settings)
+	_apply_settings()
+
+
+func _build_world() -> void:
+	env = Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.42, 0.5, 0.62)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.9, 0.88, 0.95)
+	env.ambient_light_energy = 0.9
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.glow_enabled = true
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.6, 0.65, 0.75)
+	env.fog_density = 0.02
+	var world_env := WorldEnvironment.new()
+	world_env.environment = env
+	add_child(world_env)
+
+	var camera := Camera3D.new()
+	camera.fov = 55
+	camera.position = Vector3(0, 0.8, 9)
+	add_child(camera)
+	camera.look_at(Vector3(0, 0, 0))
+
+	var sun := DirectionalLight3D.new()
+	sun.light_energy = 0.9
+	sun.rotation_degrees = Vector3(-40, 25, 0)
+	add_child(sun)
+
+	lamp = OmniLight3D.new()
+	lamp.light_color = Color(1.0, 0.85, 0.6)
+	lamp.light_energy = 2.5
+	lamp.omni_range = 20
+	lamp.position = Vector3(4, 4, 4)
+	add_child(lamp)
+
+	cube = RubikCube.new()
+	cube.position = Vector3(2.8, 0, 0)
+	add_child(cube)
+	cube.build(3)
+
+	add_child(make_snow())
+
+
+## Flocons de neige qui tombent doucement (aussi utilisé par le jeu).
+static func make_snow() -> GPUParticles3D:
+	var snow := GPUParticles3D.new()
+	snow.amount = 500
+	snow.lifetime = 12.0
+	snow.preprocess = 12.0
+	snow.position = Vector3(0, 9, -2)
+	snow.visibility_aabb = AABB(Vector3(-20, -25, -15), Vector3(40, 30, 30))
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(16, 0.5, 10)
+	pm.direction = Vector3(0, -1, 0)
+	pm.spread = 15.0
+	pm.initial_velocity_min = 0.8
+	pm.initial_velocity_max = 1.6
+	pm.gravity = Vector3(0, -0.3, 0)
+	pm.turbulence_enabled = true
+	pm.turbulence_noise_strength = 0.4
+	snow.process_material = pm
+	var flake := SphereMesh.new()
+	flake.radius = 0.05
+	flake.height = 0.1
+	flake.radial_segments = 6
+	flake.rings = 3
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(1, 1, 1, 0.9)
+	flake.material = mat
+	snow.draw_pass_1 = flake
+	return snow
+
+
+func _build_ui() -> void:
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	ui_root = Control.new()
+	ui_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(ui_root)
+
+	var margin := MarginContainer.new()
+	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	margin.add_theme_constant_override("margin_left", 90)
+	ui_root.add_child(margin)
+
+	menu_box = VBoxContainer.new()
+	menu_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	menu_box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	menu_box.add_theme_constant_override("separation", 18)
+	margin.add_child(menu_box)
+
+	title = UIStyle.label("The_Chrismas_Cube", 64, UIStyle.GOLD, 12)
+	menu_box.add_child(title)
+	var subtitle := UIStyle.label("Résous. Emballe. Envoie. Ne te retourne pas.", 22, Color.WHITE, 6)
+	menu_box.add_child(subtitle)
+
+	var spacer := Control.new()
+	spacer.custom_minimum_size.y = 24
+	menu_box.add_child(spacer)
+
+	var start := UIStyle.button("Commencer")
+	start.pressed.connect(func(): get_tree().change_scene_to_file(GAME_SCENE))
+	menu_box.add_child(start)
+
+	var settings := UIStyle.button("Paramètres")
+	settings.pressed.connect(_open_settings)
+	menu_box.add_child(settings)
+
+	var quit := UIStyle.button("Quitter")
+	quit.pressed.connect(func(): get_tree().quit())
+	menu_box.add_child(quit)
+
+	if GameState.deliveries > 0:
+		var info := UIStyle.label(
+			"Or : %d   |   Cubes livrés : %d" % [GameState.money, GameState.deliveries], 18, Color(1, 1, 1, 0.85), 5)
+		menu_box.add_child(info)
+
+
+func _open_settings() -> void:
+	menu_box.visible = false
+	var panel := SettingsPanel.new()
+	ui_root.add_child(panel)
+	panel.closed.connect(func():
+		panel.queue_free()
+		menu_box.visible = true)
+
+
+func _apply_settings() -> void:
+	env.adjustment_enabled = true
+	env.adjustment_brightness = Settings.brightness
+
+
+func _process(delta: float) -> void:
+	_time += delta
+	cube.rotation.y += delta * 0.35
+	cube.rotation.x = sin(_time * 0.5) * 0.35
+	cube.position.y = sin(_time * 1.2) * 0.15
+
+	# Le cube se mélange tout seul...
+	_move_timer -= delta
+	if _move_timer <= 0.0:
+		_move_timer = 0.9
+		cube.corrupt(1)
+
+	# ... et parfois, la lumière vacille.
+	_next_flicker -= delta
+	if _next_flicker <= 0.0:
+		_next_flicker = randf_range(7.0, 15.0)
+		_flicker = 0.25
+	_flicker = maxf(_flicker - delta, 0.0)
+	var dark := _flicker > 0.0 and randf() < 0.7
+	lamp.light_energy = 0.2 if dark else 2.5
+	title.add_theme_color_override("font_color", Color(0.8, 0.05, 0.05) if dark else UIStyle.GOLD)
