@@ -58,6 +58,7 @@ var letter_label: Label
 var pause_root: Control
 var pause_box: VBoxContainer
 var _hint_time := 14.0
+var wind: AudioStreamPlayer
 
 
 func _ready() -> void:
@@ -93,6 +94,11 @@ func _ready() -> void:
 
 	_new_cube(GameState.unlocked_sizes.max())
 	_set_mode(Mode.WALK)
+
+	# Sons d'ambiance : musique douce, feu de cheminée (en 3D), vent dehors
+	Sound.play_music("music_box", -16.0, 3.0)
+	Sound.make_3d("fire", self, Workshop.FIREPLACE_MOUTH + Vector3(0.4, 0, 0), 0.0, 2.0, 16.0)
+	wind = Sound.make_loop_player("wind", self, -30.0)
 
 
 func _apply_settings() -> void:
@@ -166,11 +172,14 @@ func _new_cube(size: int) -> void:
 func _on_cube_solved() -> void:
 	if delivering:
 		return
+	Sound.play("solved", -2.0)
 	send_button.disabled = false
 	_set_status("Cube résolu ! Envoie-le au Père Noël.")
 
 
 func _on_move_finished() -> void:
+	if cube.is_scrambled:
+		Sound.play("twist", -6.0, randf_range(0.9, 1.15))
 	if not delivering:
 		send_button.disabled = not cube.is_solved()
 
@@ -181,6 +190,7 @@ func _on_send_pressed() -> void:
 		return
 	delivering = true
 	send_button.disabled = true
+	Sound.play("send")
 	_set_status("Envoi par la cheminée...")
 	var tween := create_tween().set_parallel()
 	tween.tween_property(cube, "scale", Vector3.ONE * CUBIE_SIZE * 0.35, 1.1)
@@ -208,6 +218,7 @@ func _on_size_pressed(size: int) -> void:
 
 func _set_mode(new_mode: Mode) -> void:
 	mode = new_mode
+	Sound.play("click", -10.0)
 	var walking := mode == Mode.WALK
 	walk_hud.visible = walking
 	solve_ui.visible = not walking
@@ -254,6 +265,9 @@ func _can_use_station() -> bool:
 
 func _process(delta: float) -> void:
 	_time += delta
+	# Le vent est fort dehors et étouffé dans l'atelier
+	var wind_target := -26.0 if player.is_inside() else -9.0
+	wind.volume_db = lerpf(wind.volume_db, wind_target, clampf(delta * 2.0, 0.0, 1.0))
 	if mode == Mode.SOLVE:
 		_update_solve_camera(delta)
 	else:
@@ -483,6 +497,7 @@ func _build_solve_ui(root: Control) -> void:
 		b.custom_minimum_size = Vector2(120, 40)
 		b.focus_mode = Control.FOCUS_NONE
 		b.pressed.connect(_on_size_pressed.bind(size))
+		b.pressed.connect(func(): Sound.play("click", -4.0))
 		top.add_child(b)
 		size_buttons[size] = b
 
@@ -595,6 +610,7 @@ func _set_status(text: String) -> void:
 
 
 func _show_letter(text: String) -> void:
+	Sound.play("letter")
 	letter_label.text = "Lettre du Père Noël :\n\n« %s »" % text
 	letter_panel.visible = true
 	letter_panel.modulate.a = 1.0

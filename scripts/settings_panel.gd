@@ -22,6 +22,7 @@ func _ready() -> void:
 	vbox.add_child(title)
 
 	_add_slider(vbox, "Volume", "master_volume", 0.0, 1.0, 0.05, true)
+	_add_slider(vbox, "Musique", "music_volume", 0.0, 1.0, 0.05, true)
 	_add_slider(vbox, "Luminosité", "brightness", 0.6, 1.6, 0.05, true)
 	_add_slider(vbox, "Sensibilité souris", "mouse_sensitivity", 0.3, 2.0, 0.05, true)
 

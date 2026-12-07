@@ -32,6 +32,7 @@ static func button(text: String, font_size := 26, min_size := Vector2(280, 56)) 
 	b.add_theme_stylebox_override("hover", box(RED_HOVER))
 	b.add_theme_stylebox_override("pressed", box(RED_PRESSED))
 	b.add_theme_stylebox_override("disabled", box(RED.darkened(0.5), GOLD.darkened(0.5)))
+	b.pressed.connect(func(): Sound.play("click", -4.0))
 	return b
 
 

@@ -2,7 +2,7 @@ extends Node3D
 ## Menu d'accueil : Commencer, Paramètres, Quitter.
 ## En fond : un cube qui flotte et se mélange tout seul sous la neige.
 
-const GAME_SCENE := "res://scenes/main.tscn"
+const GAME_SCENE := "res://scenes/intro.tscn"  ## La cinématique, puis le jeu
 
 var cube: RubikCube
 var env: Environment
@@ -23,6 +23,7 @@ func _ready() -> void:
 	_build_ui()
 	Settings.changed.connect(_apply_settings)
 	_apply_settings()
+	Sound.play_music("music_box", -8.0)
 
 
 func _build_world() -> void:

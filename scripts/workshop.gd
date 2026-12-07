@@ -46,7 +46,7 @@ func _build_shell() -> void:
 	Props.box(self, Vector3(WIDTH, 0.02, DEPTH), Vector3(0, 0.01, 0), Props.mat(Color(0.45, 0.28, 0.15), 0.8))
 	for i in 20:
 		var x := -hx + 0.4 + i * 0.8
-		Props.box(self, Vector3(0.02, 0.021, DEPTH), Vector3(x, 0.011, 0), Props.mat(Color(0.32, 0.19, 0.1)))
+		Props.box(self, Vector3(0.03, 0.02, DEPTH - 0.02), Vector3(x, 0.02, 0), Props.mat(Color(0.32, 0.19, 0.1)))
 
 	var win := func(u: float) -> Dictionary:
 		return {"u": u, "width": WIN_WIDTH, "bottom": WIN_BOTTOM, "top": WIN_TOP, "glass": true}
@@ -81,8 +81,6 @@ func _wall(pos: Vector3, length: float, rot_y: float, openings: Array) -> void:
 		_opening_frame(g, o)
 		cursor = right
 	_wall_piece(g, cursor, length / 2.0, 0.0, HEIGHT, wall_mat)
-	# Plinthe intérieure et rondins horizontaux décoratifs
-	Props.box(g, Vector3(length, 0.15, 0.04), Vector3(0, 0.075, -WALL / 2 - 0.02), Props.mat(Props.WOOD_DARK))
 
 
 func _wall_piece(g: Node3D, u0: float, u1: float, y0: float, y1: float, material: Material) -> void:
@@ -92,6 +90,9 @@ func _wall_piece(g: Node3D, u0: float, u1: float, y0: float, y1: float, material
 	var pos := Vector3((u0 + u1) / 2.0, (y0 + y1) / 2.0, 0)
 	Props.box(g, size, pos, material)
 	Props.solid_box(g, size, pos)
+	# Plinthe côté intérieur, seulement en bas des murs (pas en travers de la porte)
+	if y0 == 0.0:
+		Props.box(g, Vector3(u1 - u0, 0.15, 0.04), Vector3(pos.x, 0.075, -WALL / 2 - 0.02), Props.mat(Props.WOOD_DARK))
 
 
 ## Cadre en bois autour d'une fenêtre ou de la porte (+ vitre et neige sur le rebord).
@@ -115,9 +116,9 @@ func _opening_frame(g: Node3D, o: Dictionary) -> void:
 	Props.box(g, Vector3(w, 0.05, 0.05), Vector3(u, bottom + h / 2, 0), frame)
 	Props.solid_box(g, Vector3(w, h, 0.05), Vector3(u, bottom + h / 2, 0))
 	# Rebords : intérieur en bois, extérieur couvert de neige
-	Props.box(g, Vector3(w + 0.3, 0.06, 0.25), Vector3(u, bottom - 0.03, -WALL / 2 - 0.1), Props.mat(Props.WOOD_DARK))
-	Props.box(g, Vector3(w + 0.3, 0.06, 0.25), Vector3(u, bottom - 0.03, WALL / 2 + 0.1), Props.mat(Props.WOOD_DARK))
-	Props.box(g, Vector3(w + 0.2, 0.07, 0.22), Vector3(u, bottom + 0.03, WALL / 2 + 0.1), Props.mat(Props.SNOW, 1.0))
+	Props.box(g, Vector3(w + 0.34, 0.06, 0.28), Vector3(u, bottom - 0.12, -WALL / 2 - 0.12), Props.mat(Props.WOOD_DARK))
+	Props.box(g, Vector3(w + 0.34, 0.06, 0.28), Vector3(u, bottom - 0.12, WALL / 2 + 0.12), Props.mat(Props.WOOD_DARK))
+	Props.box(g, Vector3(w + 0.26, 0.06, 0.24), Vector3(u, bottom - 0.06, WALL / 2 + 0.13), Props.mat(Props.SNOW, 1.0))
 
 
 func _build_roof() -> void:
@@ -233,7 +234,7 @@ func _build_exterior_details() -> void:
 		for z in [-hz, hz]:
 			Props.cylinder(self, 0.22, 0.22, HEIGHT + 0.2, Vector3(x, HEIGHT / 2, z), Props.mat(Props.WOOD_DARK, 0.9), Vector3.ZERO, 10)
 	# Paillasson, sucres d'orge et couronne à l'entrée
-	Props.box(self, Vector3(1.4, 0.02, 0.7), Vector3(0, 0.012, hz + 0.45), Props.mat(Color(0.5, 0.1, 0.1), 1.0))
+	Props.box(self, Vector3(1.4, 0.03, 0.7), Vector3(0, 0.035, hz + 0.45), Props.mat(Color(0.5, 0.1, 0.1), 1.0))
 	Props.candy_cane(self, Vector3(-1.2, 0, hz + 0.4), 1.3)
 	Props.candy_cane(self, Vector3(1.2, 0, hz + 0.4), 1.3)
 	Props.wreath(self, Vector3(0, 3.1, hz + 0.06), Vector3.BACK)

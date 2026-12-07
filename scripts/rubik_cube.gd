@@ -109,7 +109,7 @@ func _make_cubie(pos: Vector3, half: float) -> Node3D:
 		smesh.size = s
 		sticker.mesh = smesh
 		sticker.material_override = _sticker_materials[i]
-		sticker.position = normal * 0.49
+		sticker.position = normal * 0.5
 		sticker.set_meta("normal", normal)
 		sticker.set_meta("color", i)
 		cubie.add_child(sticker)

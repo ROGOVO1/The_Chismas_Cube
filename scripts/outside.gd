@@ -28,7 +28,7 @@ func _build_ground() -> void:
 	Props.box(self, Vector3(AREA * 4, 0.02, AREA * 4), Vector3(0, -0.01, 0), Props.mat(Props.SNOW, 1.0))
 	Props.solid_box(self, Vector3(AREA * 4, 1.0, AREA * 4), Vector3(0, -0.5, 0))
 	# Chemin de neige tassée devant la porte
-	Props.box(self, Vector3(2.4, 0.02, 22), Vector3(0, 0.0, 21.2), Props.mat(Color(0.8, 0.83, 0.9), 1.0))
+	Props.box(self, Vector3(2.4, 0.04, 22), Vector3(0, 0.0, 21.2), Props.mat(Color(0.8, 0.83, 0.9), 1.0))
 
 
 func _build_props() -> void:

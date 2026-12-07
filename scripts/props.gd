@@ -180,11 +180,13 @@ static func gift(parent: Node3D, pos: Vector3, size: Vector3, color: Color,
 	var g := group(parent, pos, rot_y)
 	box(g, size, Vector3(0, size.y / 2, 0), mat(color, 0.5))
 	var rm := mat(ribbon, 0.4, 0.3)
-	box(g, Vector3(size.x + 0.01, size.y + 0.01, size.z * 0.18), Vector3(0, size.y / 2, 0), rm)
-	box(g, Vector3(size.x * 0.18, size.y + 0.01, size.z + 0.01), Vector3(0, size.y / 2, 0), rm)
+	# Les rubans dépassent nettement de la boîte, et l'un est plus haut que l'autre :
+	# sinon deux surfaces se superposent et « scintillent » (z-fighting).
+	box(g, Vector3(size.x + 0.03, size.y + 0.03, size.z * 0.18), Vector3(0, size.y / 2, 0), rm)
+	box(g, Vector3(size.x * 0.18, size.y + 0.05, size.z + 0.03), Vector3(0, size.y / 2, 0), rm)
 	var bow := minf(size.x, size.z) * 0.18
-	sphere(g, bow, Vector3(-bow * 0.8, size.y + bow * 0.4, 0), rm, Vector3(1.2, 0.6, 0.7))
-	sphere(g, bow, Vector3(bow * 0.8, size.y + bow * 0.4, 0), rm, Vector3(1.2, 0.6, 0.7))
+	sphere(g, bow, Vector3(-bow * 0.8, size.y + 0.025 + bow * 0.4, 0), rm, Vector3(1.2, 0.6, 0.7))
+	sphere(g, bow, Vector3(bow * 0.8, size.y + 0.025 + bow * 0.4, 0), rm, Vector3(1.2, 0.6, 0.7))
 	return g
 
 
@@ -202,7 +204,7 @@ static func gift_pile(parent: Node3D, pos: Vector3, count: int, rng: RandomNumbe
 static func christmas_tree(parent: Node3D, pos: Vector3, height := 3.2) -> Node3D:
 	var g := group(parent, pos)
 	cylinder(g, 0.12, 0.15, 0.5, Vector3(0, 0.25, 0), mat(WOOD_DARK))
-	box(g, Vector3(0.5, 0.3, 0.5), Vector3(0, 0.15, 0), mat(RED, 0.6))  # pot
+	box(g, Vector3(0.5, 0.3, 0.5), Vector3(0, 0.17, 0), mat(RED, 0.6))  # pot
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	var colors := [Color.RED, Color.GOLD, Color.DODGER_BLUE, Color.MAGENTA, Color.WHITE]
@@ -273,9 +275,9 @@ static func crate(parent: Node3D, pos: Vector3, size := 0.8, rot_y := 0.0) -> No
 	box(g, Vector3.ONE * size, Vector3(0, size / 2, 0), mat(WOOD, 0.9))
 	var dark := mat(WOOD_DARK)
 	var t := size * 0.08
-	for y in [t / 2, size - t / 2]:
-		box(g, Vector3(size + 0.02, t, size + 0.02), Vector3(0, y, 0), dark)
-	box(g, Vector3(size + 0.02, t, size + 0.02), Vector3(0, size / 2, 0), dark, Vector3(0, 0, 45))
+	for y in [t / 2 + 0.01, size - t / 2 + 0.015]:
+		box(g, Vector3(size + 0.04, t, size + 0.04), Vector3(0, y, 0), dark)
+	box(g, Vector3(size + 0.04, t, size + 0.04), Vector3(0, size / 2, 0), dark, Vector3(0, 0, 45))
 	solid_box(g, Vector3.ONE * size, Vector3(0, size / 2, 0))
 	return g
 
@@ -307,8 +309,8 @@ static func fireplace(parent: Node3D, pos: Vector3, rot_y: float, ceiling: float
 		var x := -0.8 + i * 0.8
 		var c: Color = [RED, Color(0.1, 0.5, 0.25), RED][i]
 		box(g, Vector3(0.2, 0.4, 0.06), Vector3(x, 1.68, 0.6), mat(c, 0.9))
-		box(g, Vector3(0.3, 0.14, 0.07), Vector3(x + 0.05, 1.5, 0.6), mat(c, 0.9))
-		box(g, Vector3(0.24, 0.1, 0.08), Vector3(x, 1.86, 0.6), mat(Color.WHITE, 1.0))
+		box(g, Vector3(0.3, 0.14, 0.1), Vector3(x + 0.05, 1.48, 0.6), mat(c, 0.9))
+		box(g, Vector3(0.26, 0.1, 0.12), Vector3(x, 1.86, 0.6), mat(Color.WHITE, 1.0))
 	# Le conduit jusqu'au plafond
 	var chimney_h := ceiling - 2.02
 	box(g, Vector3(1.6, chimney_h, 0.9), Vector3(0, 2.02 + chimney_h / 2, -0.05), brick)
@@ -362,8 +364,8 @@ static func pedestal(parent: Node3D, pos: Vector3) -> Node3D:
 
 ## Un tapis rond.
 static func rug(parent: Node3D, pos: Vector3, radius: float) -> void:
-	cylinder(parent, radius, radius, 0.02, pos + Vector3(0, 0.01, 0), mat(Color(0.6, 0.08, 0.1), 1.0), Vector3.ZERO, 32)
-	torus(parent, radius * 0.8, radius * 0.86, pos + Vector3(0, 0.02, 0), mat(GOLD, 0.8))
+	cylinder(parent, radius, radius, 0.02, pos + Vector3(0, 0.035, 0), mat(Color(0.6, 0.08, 0.1), 1.0), Vector3.ZERO, 32)
+	torus(parent, radius * 0.8, radius * 0.86, pos + Vector3(0, 0.045, 0), mat(GOLD, 0.8))
 
 
 ## Un sucre d'orge géant.
@@ -372,7 +374,7 @@ static func candy_cane(parent: Node3D, pos: Vector3, height := 1.2) -> Node3D:
 	var seg := height / 8.0
 	for i in 8:
 		var c := RED if i % 2 == 0 else Color.WHITE
-		cylinder(g, 0.05, 0.05, seg, Vector3(0, seg * (i + 0.5), 0), mat(c, 0.3), Vector3(0, 0, 8 * (i % 2) - 4))
+		cylinder(g, 0.05, 0.05, seg, Vector3(0, seg * (i + 0.5), 0), mat(c, 0.3))
 	torus(g, 0.1, 0.2, Vector3(0.15, height, 0), mat(RED, 0.3), Vector3(90, 0, 0))
 	return g
 
@@ -420,7 +422,7 @@ static func sleigh(parent: Node3D, pos: Vector3, rot_y := 0.0) -> Node3D:
 		for z in [-0.8, 0.0, 0.8]:
 			box(g, Vector3(0.05, 0.35, 0.05), Vector3(x, 0.25, z), gold)
 	box(g, Vector3(1.4, 0.5, 2.0), Vector3(0, 0.65, -0.1), red)
-	box(g, Vector3(1.4, 0.8, 0.15), Vector3(0, 1.1, -1.05), red)
+	box(g, Vector3(1.46, 0.8, 0.15), Vector3(0, 1.1, -1.07), red)
 	box(g, Vector3(1.45, 0.06, 2.05), Vector3(0, 0.92, -0.1), gold)
 	sphere(g, 0.55, Vector3(0, 1.3, -0.4), mat(Color(0.45, 0.3, 0.18), 1.0), Vector3(1, 0.9, 1))
 	gift(g, Vector3(0.35, 0.9, 0.5), Vector3(0.3, 0.3, 0.3), GIFT_COLORS[1], GOLD, 20)

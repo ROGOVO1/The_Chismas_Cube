@@ -16,6 +16,8 @@ var camera: Camera3D
 
 var _pitch := 0.0
 var _bob := 0.0
+var _step_distance := 0.0
+var _was_on_floor := true
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
 
 
@@ -77,6 +79,23 @@ func _physics_process(delta: float) -> void:
 		_bob += delta * ground_speed * 2.4
 	var amount := clampf(ground_speed / WALK_SPEED, 0.0, 1.5) if is_on_floor() else 0.0
 	camera.position = Vector3(cos(_bob * 0.5) * 0.025, absf(sin(_bob)) * 0.045, 0) * amount
+
+	# Bruits de pas : bois dans l'atelier, neige dehors
+	if is_on_floor():
+		_step_distance += ground_speed * delta
+		var stride := 2.0 if ground_speed > WALK_SPEED + 0.5 else 1.6
+		if _step_distance > stride or not _was_on_floor:
+			_step_distance = 0.0
+			_footstep(-14.0 if _was_on_floor else -8.0)
+	_was_on_floor = is_on_floor()
+
+
+func is_inside() -> bool:
+	return absf(position.x) < Workshop.WIDTH / 2.0 and absf(position.z) < Workshop.DEPTH / 2.0
+
+
+func _footstep(volume_db: float) -> void:
+	Sound.play_random("step_wood" if is_inside() else "step_snow", 3, volume_db)
 
 
 ## Nom de la touche à afficher (disposition QWERTY).
