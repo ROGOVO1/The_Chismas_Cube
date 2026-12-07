@@ -8,7 +8,7 @@ mais l'atelier devient de plus en plus inquiétant.
 
 ## Jouer
 
-1. Installe [Godot 4.3](https://godotengine.org/download) (ou plus récent).
+1. Installe [Godot 4.7](https://godotengine.org/download) (ou plus récent).
 2. Dans Godot : **Importer** puis choisis le fichier `project.godot`.
 3. Appuie sur **F5** : le menu d'accueil s'ouvre (**Commencer**, **Paramètres**, **Quitter**).
 
