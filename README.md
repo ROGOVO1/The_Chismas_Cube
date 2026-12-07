@@ -11,8 +11,9 @@ mais l'atelier devient de plus en plus inquiétant.
 1. Installe [Godot 4.7](https://godotengine.org/download) (ou plus récent).
 2. Dans Godot : **Importer** puis choisis le fichier `project.godot`.
 3. Appuie sur **F5** : le menu d'accueil s'ouvre (**Commencer**, **Paramètres**, **Quitter**).
+4. **Commencer** lance la cinématique d'introduction (**Entrée** pour la passer), puis le jeu.
 
-Dans **Paramètres** : volume, luminosité, sensibilité de la souris, plein écran et
+Dans **Paramètres** : volume, musique, luminosité, sensibilité de la souris, plein écran et
 effacement de la sauvegarde.
 
 ## Contrôles
@@ -58,13 +59,29 @@ de plus en plus étrange.
 - **Dehors** : il neige ! Forêt de sapins enneigés, bonshommes de neige, traîneau,
   lampadaires, boîte aux lettres du Père Noël.
 
+## Sons
+
+Tous les sons sont fabriqués par synthèse, sans fichier téléchargé, par
+`tools/generate_sounds.py` (il faut Python 3 et numpy). Pour les refaire ou les modifier :
+
+```
+python3 tools/generate_sounds.py
+```
+
+Musique de boîte à musique (« Jingle Bells », domaine public), pas sur le bois et dans la
+neige, feu de cheminée, vent dehors, clic du cube, carillon de victoire, grelots de l'envoi,
+machine à écrire et grondements de la cinématique.
+
 ## Structure
 
 ```
 project.godot
 scenes/menu.tscn        Menu d'accueil (scène de départ)
+scenes/intro.tscn       Cinématique d'introduction
 scenes/main.tscn        Le jeu
 scripts/menu.gd         Menu d'accueil : cube qui flotte, neige, boutons
+scripts/intro.gd        La cinématique (dessinée en code)
+scripts/sound.gd        Les sons et la musique (autoload)
 scripts/main.gd         Le jeu : modes marche / résolution, interface, menu pause
 scripts/player.gd       Le lutin (déplacement à la première personne)
 scripts/workshop.gd     L'atelier (murs, fenêtres, toit, meubles...)
@@ -75,5 +92,7 @@ scripts/settings_panel.gd  Panneau « Paramètres » (menu et pause)
 scripts/ui_style.gd     Style commun des boutons et panneaux
 scripts/rubik_cube.gd   Cube N x N (construction, rotations, détection « résolu »)
 scripts/game_state.gd   Argent, déblocages, sauvegarde (autoload)
+sounds/                 Les sons (.wav)
+tools/generate_sounds.py  Fabrique les sons
 tests/test_cube.gd      Tests : godot --headless --path . -s tests/test_cube.gd
 ```
