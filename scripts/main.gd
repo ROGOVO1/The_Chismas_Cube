@@ -386,7 +386,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		var key := event as InputEventKey
 		if key.keycode == KEY_Z and key.ctrl_pressed:
 			cube.undo()
-		elif key.keycode == KEY_F9:
+		# Touche ` (en haut à gauche, sous Échap : ² sur un clavier AZERTY)
+		elif key.physical_keycode == KEY_QUOTELEFT or key.keycode == KEY_QUOTELEFT:
 			cube.debug_solve()
 
 
@@ -501,7 +502,7 @@ func _build_ui() -> void:
 	bottom.add_child(send_button)
 	var help := _label(
 		"  Clic gauche + glisser sur le cube : tourner une tranche   |   Clic droit (ou glisser dans le vide) : caméra\n" +
-		"  Molette : zoom   |   Ctrl+Z : annuler   |   Échap : pause   |   F9 : résoudre (debug)", 14, Color(0.95, 0.95, 1.0))
+		"  Molette : zoom   |   Ctrl+Z : annuler   |   Échap : pause   |   ` : résoudre (debug)", 14, Color(0.95, 0.95, 1.0))
 	bottom.add_child(help)
 
 	# Lettre du Père Noël

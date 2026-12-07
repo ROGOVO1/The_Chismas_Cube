@@ -24,7 +24,7 @@ effacement de la sauvegarde.
 | Zoom | Molette |
 | Annuler | Ctrl+Z |
 | Pause (reprendre, paramètres, menu) | Échap |
-| Résoudre (debug) | F9 |
+| Résoudre (debug) | `` ` `` (touche en haut à gauche, ² sur AZERTY) |
 
 ## Cubes
 
