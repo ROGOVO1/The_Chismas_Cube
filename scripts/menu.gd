@@ -18,6 +18,7 @@ var _next_flicker := 8.0
 
 func _ready() -> void:
 	randomize()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_build_world()
 	_build_ui()
 	Settings.changed.connect(_apply_settings)

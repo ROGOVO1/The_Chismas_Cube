@@ -1,0 +1,105 @@
+class_name Player
+extends CharacterBody3D
+## Le lutin, en vue à la première personne : marcher, courir, sauter, regarder autour.
+## Les touches suivent leur place sur le clavier : ZQSD en AZERTY, WASD en QWERTY.
+
+const WALK_SPEED := 3.5
+const SPRINT_SPEED := 6.5
+const JUMP_VELOCITY := 4.2
+const ACCELERATION := 10.0
+const EYE_HEIGHT := 1.55
+
+## Quand c'est faux, le joueur ne bouge plus (menu pause, résolution du cube...).
+var controls_enabled := true
+var head: Node3D
+var camera: Camera3D
+
+var _pitch := 0.0
+var _bob := 0.0
+var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
+
+
+func _ready() -> void:
+	ensure_input_actions()
+	collision_layer = 4
+	collision_mask = Props.LAYER_WORLD
+
+	var shape := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.35
+	capsule.height = 1.75
+	shape.shape = capsule
+	shape.position.y = 0.875
+	add_child(shape)
+
+	head = Node3D.new()
+	head.position.y = EYE_HEIGHT
+	add_child(head)
+	camera = Camera3D.new()
+	camera.fov = 75.0
+	camera.near = 0.05
+	head.add_child(camera)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not controls_enabled or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		return
+	if event is InputEventMouseMotion:
+		var motion := event as InputEventMouseMotion
+		var sens := 0.0025 * Settings.mouse_sensitivity
+		rotate_y(-motion.relative.x * sens)
+		_pitch = clampf(_pitch - motion.relative.y * sens, deg_to_rad(-85), deg_to_rad(85))
+		head.rotation.x = _pitch
+
+
+func _physics_process(delta: float) -> void:
+	if not is_on_floor():
+		velocity.y -= _gravity * delta
+
+	var input := Vector2.ZERO
+	var speed := WALK_SPEED
+	if controls_enabled:
+		input = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+		if Input.is_action_pressed("sprint"):
+			speed = SPRINT_SPEED
+		if Input.is_action_just_pressed("jump") and is_on_floor():
+			velocity.y = JUMP_VELOCITY
+
+	var direction := (transform.basis * Vector3(input.x, 0, input.y)).normalized()
+	var weight := clampf(ACCELERATION * delta, 0.0, 1.0)
+	velocity.x = lerpf(velocity.x, direction.x * speed, weight)
+	velocity.z = lerpf(velocity.z, direction.z * speed, weight)
+	move_and_slide()
+
+	# Petit balancement de la tête quand on marche
+	var ground_speed := Vector2(velocity.x, velocity.z).length()
+	if is_on_floor() and ground_speed > 0.3:
+		_bob += delta * ground_speed * 2.4
+	var amount := clampf(ground_speed / WALK_SPEED, 0.0, 1.5) if is_on_floor() else 0.0
+	camera.position = Vector3(cos(_bob * 0.5) * 0.025, absf(sin(_bob)) * 0.045, 0) * amount
+
+
+## Nom de la touche à afficher, selon le clavier du joueur (ex : W -> « Z » en AZERTY).
+static func key_label(physical: Key) -> String:
+	return OS.get_keycode_string(DisplayServer.keyboard_get_keycode_from_physical(physical))
+
+
+## Crée les actions de déplacement si elles n'existent pas encore.
+static func ensure_input_actions() -> void:
+	var actions := {
+		"move_forward": [KEY_W, KEY_UP],
+		"move_back": [KEY_S, KEY_DOWN],
+		"move_left": [KEY_A, KEY_LEFT],
+		"move_right": [KEY_D, KEY_RIGHT],
+		"sprint": [KEY_SHIFT],
+		"jump": [KEY_SPACE],
+		"interact": [KEY_E],
+	}
+	for action in actions:
+		if InputMap.has_action(action):
+			continue
+		InputMap.add_action(action)
+		for key in actions[action]:
+			var ev := InputEventKey.new()
+			ev.physical_keycode = key
+			InputMap.action_add_event(action, ev)

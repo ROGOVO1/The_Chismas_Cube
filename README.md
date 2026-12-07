@@ -17,13 +17,26 @@ effacement de la sauvegarde.
 
 ## Contrôles
 
+**En te promenant** (vue à la première personne) :
+
+| Action | Contrôle |
+|---|---|
+| Marcher | ZQSD sur AZERTY (WASD sur QWERTY) ou les flèches |
+| Regarder autour | Souris |
+| Courir | Maj |
+| Sauter | Espace |
+| Résoudre le cube (près du socle) | E |
+| Pause (reprendre, paramètres, menu) | Échap |
+
+**Au poste de résolution** :
+
 | Action | Contrôle |
 |---|---|
 | Tourner une tranche | Clic gauche sur le cube + glisser |
-| Tourner la caméra | Clic droit + glisser (ou glisser dans le vide) |
+| Tourner autour du cube | Clic droit + glisser (ou glisser à côté du cube) |
 | Zoom | Molette |
 | Annuler | Ctrl+Z |
-| Pause (reprendre, paramètres, menu) | Échap |
+| Quitter le poste | E |
 | Résoudre (debug) | `` ` `` (touche en haut à gauche, ² sur AZERTY) |
 
 ## Cubes
@@ -35,12 +48,15 @@ effacement de la sauvegarde.
 | 4x4 | 200 or | 150 or |
 | 5x5 | 1000 or | 600 or |
 
-## Horreur
+Un cube résolu part par la **cheminée** vers le Père Noël, qui répond par une lettre...
+de plus en plus étrange.
 
-- La **jauge de peur** monte pendant que tu résous. La lampe vacille, et des yeux rouges
-  s'approchent dans le noir. À 100 %, *quelque chose* vient mélanger ton cube.
-- Les **lettres du Père Noël** deviennent de plus en plus étranges à chaque livraison.
-- Plus tu livres de cubes, plus les couleurs « saignent » et la guirlande vire au rouge.
+## Le monde
+
+- **L'atelier** : une cabane en bois avec fenêtres, toit enneigé, cheminée avec du feu,
+  sapin décoré, établis, étagères pleines de cadeaux, guirlande lumineuse.
+- **Dehors** : il neige ! Forêt de sapins enneigés, bonshommes de neige, traîneau,
+  lampadaires, boîte aux lettres du Père Noël.
 
 ## Structure
 
@@ -49,7 +65,11 @@ project.godot
 scenes/menu.tscn        Menu d'accueil (scène de départ)
 scenes/main.tscn        Le jeu
 scripts/menu.gd         Menu d'accueil : cube qui flotte, neige, boutons
-scripts/main.gd         Atelier, caméra, interface, peur, menu pause
+scripts/main.gd         Le jeu : modes marche / résolution, interface, menu pause
+scripts/player.gd       Le lutin (déplacement à la première personne)
+scripts/workshop.gd     L'atelier (murs, fenêtres, toit, meubles...)
+scripts/outside.gd      L'extérieur (neige, forêt, décors)
+scripts/props.gd        Les modèles 3D (cadeaux, sapins, bonhomme de neige...)
 scripts/settings.gd     Paramètres du joueur (autoload)
 scripts/settings_panel.gd  Panneau « Paramètres » (menu et pause)
 scripts/ui_style.gd     Style commun des boutons et panneaux

@@ -1,24 +1,42 @@
 extends Node3D
-## Scène principale : l'atelier, la caméra, l'interface et la montée de la peur.
+## Le jeu : on se promène dans l'atelier et dehors, puis on résout des cubes au socle.
+##
+## Deux modes :
+##   WALK  : le lutin marche (ZQSD/WASD + souris). E près du socle pour résoudre.
+##   SOLVE : caméra autour du cube, on le tourne à la souris. E pour repartir.
 
-## Temps (en secondes) avant que « quelque chose » ne vienne toucher ton cube.
-const TIME_LIMIT := {2: 60.0, 3: 150.0, 4: 240.0, 5: 360.0}
+enum Mode { WALK, SOLVE }
+
 const SCRAMBLE_MOVES := {2: 10, 3: 20, 4: 35, 5: 50}
 const DRAG_THRESHOLD := 12.0
+const CUBIE_SIZE := 0.25          ## Taille d'un petit cube en mètres
+const CUBE_LAYER := 2             ## Couche de collision du cube (voir rubik_cube.gd)
+const PLAYER_START := Vector3(0, 0.1, 7.0)
+const USE_DISTANCE := 2.8
+
+var mode := Mode.WALK
+var paused := false
+
+var player: Player
+var workshop: Workshop
+var outside: Outside
+var env: Environment
+var solve_camera: Camera3D
 
 var cube: RubikCube
 var current_size := 2
-var tension := 0.0
 var delivering := false
+var cube_home := Vector3.ZERO
 
-# Caméra
-var camera: Camera3D
-var yaw := 0.6
-var pitch := -0.45
-var distance := 9.0
-var _shake := 0.0
+# Caméra de résolution (tourne autour du cube)
+var yaw := 0.0
+var pitch := -0.35
+var distance := 2.0
+var _blend := 1.0
+var _blend_from := Transform3D()
+var _time := 0.0
 
-# Souris
+# Souris en mode résolution
 var _drag_start := Vector2.ZERO
 var _drag_body: Node = null
 var _drag_normal := Vector3.ZERO
@@ -26,43 +44,55 @@ var _drag_point := Vector3.ZERO
 var _drag_used := false
 var _orbiting := false
 
-# Décor
-var lamp: OmniLight3D
-var env: Environment
-var eyes: Node3D
-var fill_light: DirectionalLight3D
-var halo: MeshInstance3D
-var garland: Array[MeshInstance3D] = []
-var _time := 0.0
-var _blackout := 0.0
-
 # Interface
 var money_label: Label
+var walk_hud: Control
+var prompt_label: Label
+var hint_label: Label
+var solve_ui: Control
 var status_label: Label
 var send_button: Button
-var fear_bar: ProgressBar
+var size_buttons := {}
 var letter_panel: PanelContainer
 var letter_label: Label
-var size_buttons := {}
 var pause_root: Control
 var pause_box: VBoxContainer
-var paused := false
+var _hint_time := 14.0
 
 
 func _ready() -> void:
 	randomize()
-	_build_world()
-	_build_ui()
-	GameState.money_changed.connect(func(_m): _refresh_ui())
-	GameState.sizes_changed.connect(_refresh_ui)
+	Player.ensure_input_actions()
+	_build_environment()
+
+	workshop = Workshop.new()
+	add_child(workshop)
+	outside = Outside.new()
+	add_child(outside)
+
+	player = Player.new()
+	player.position = PLAYER_START
+	add_child(player)
+	outside.follow_target = player
+
+	solve_camera = Camera3D.new()
+	solve_camera.fov = 50.0
+	solve_camera.near = 0.02
+	add_child(solve_camera)
+
 	cube = RubikCube.new()
 	add_child(cube)
 	cube.solved.connect(_on_cube_solved)
 	cube.move_finished.connect(_on_move_finished)
-	_new_cube(GameState.unlocked_sizes.max())
-	_refresh_ui()
+
+	_build_ui()
+	GameState.money_changed.connect(func(_m): _refresh_ui())
+	GameState.sizes_changed.connect(_refresh_ui)
 	Settings.changed.connect(_apply_settings)
 	_apply_settings()
+
+	_new_cube(GameState.unlocked_sizes.max())
+	_set_mode(Mode.WALK)
 
 
 func _apply_settings() -> void:
@@ -70,163 +100,63 @@ func _apply_settings() -> void:
 	env.adjustment_brightness = Settings.brightness
 
 
-# --- Monde ------------------------------------------------------------------
+# --- Ciel, lumière ------------------------------------------------------------
 
-func _build_world() -> void:
+func _build_environment() -> void:
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color(0.4, 0.56, 0.78)
+	sky_mat.sky_horizon_color = Color(0.82, 0.86, 0.92)
+	sky_mat.ground_horizon_color = Color(0.85, 0.88, 0.92)
+	sky_mat.ground_bottom_color = Color(0.78, 0.8, 0.84)
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+
 	env = Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.42, 0.5, 0.62)
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.9, 0.88, 0.95)
-	env.ambient_light_energy = 1.0
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 0.75
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.glow_enabled = true
-	env.glow_intensity = 1.0
+	env.glow_intensity = 0.6
+	env.ssao_enabled = true
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.55, 0.5, 0.55)
-	env.fog_density = 0.008
+	env.fog_light_color = Color(0.85, 0.88, 0.93)
+	env.fog_density = 0.012
+	env.fog_sky_affect = 0.3
 	var world_env := WorldEnvironment.new()
 	world_env.environment = env
 	add_child(world_env)
 
-	camera = Camera3D.new()
-	camera.fov = 55
-	add_child(camera)
-
-	lamp = OmniLight3D.new()
-	lamp.light_color = Color(1.0, 0.8, 0.55)
-	lamp.omni_range = 25
-	lamp.shadow_enabled = true
-	lamp.position = Vector3(1.5, 6, 3)
-	add_child(lamp)
-
-	# Lumière d'ambiance douce pour que le cube reste toujours bien lisible.
-	fill_light = DirectionalLight3D.new()
-	fill_light.light_energy = 0.8
-	fill_light.rotation_degrees = Vector3(-35, 30, 0)
-	add_child(fill_light)
-
-	# Sol
-	var floor_mesh := MeshInstance3D.new()
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(60, 60)
-	floor_mesh.mesh = plane
-	floor_mesh.material_override = _mat(Color(0.5, 0.32, 0.2), 0.9)
-	floor_mesh.position.y = -6
-	add_child(floor_mesh)
-
-	# Mur du fond
-	var wall := MeshInstance3D.new()
-	var wall_box := BoxMesh.new()
-	wall_box.size = Vector3(60, 30, 1)
-	wall.mesh = wall_box
-	wall.material_override = _mat(Color(0.72, 0.6, 0.52), 0.95)
-	wall.position = Vector3(0, 8, -14)
-	add_child(wall)
-
-	# Anneau doré sous le cube : il flotte dans les airs, sans table.
-	halo = MeshInstance3D.new()
-	var torus := TorusMesh.new()
-	torus.inner_radius = 0.9
-	torus.outer_radius = 1.0
-	halo.mesh = torus
-	halo.material_override = _emissive(Color(1, 0.8, 0.35), 2.0)
-	add_child(halo)
-
-	_build_tree(Vector3(-9, -6, -8))
-	_build_garland()
-	_build_eyes()
-
-
-func _mat(color: Color, roughness := 0.5) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = color
-	m.roughness = roughness
-	return m
-
-
-func _emissive(color: Color, energy := 3.0) -> StandardMaterial3D:
-	var m := _mat(color)
-	m.emission_enabled = true
-	m.emission = color
-	m.emission_energy_multiplier = energy
-	return m
-
-
-func _build_tree(base: Vector3) -> void:
-	var trunk := MeshInstance3D.new()
-	var tm := CylinderMesh.new()
-	tm.top_radius = 0.4
-	tm.bottom_radius = 0.5
-	tm.height = 1.5
-	trunk.mesh = tm
-	trunk.material_override = _mat(Color(0.25, 0.13, 0.05))
-	trunk.position = base + Vector3(0, 0.75, 0)
-	add_child(trunk)
-	for i in 3:
-		var cone := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = 0.0
-		cm.bottom_radius = 3.0 - i * 0.8
-		cm.height = 3.0
-		cone.mesh = cm
-		cone.material_override = _mat(Color(0.08, 0.4, 0.15), 0.8)
-		cone.position = base + Vector3(0, 2.8 + i * 1.6, 0)
-		add_child(cone)
-	var star := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 0.35
-	sm.height = 0.7
-	star.mesh = sm
-	star.material_override = _emissive(Color(1, 0.85, 0.3), 4.0)
-	star.position = base + Vector3(0, 7.8, 0)
-	add_child(star)
-
-
-func _build_garland() -> void:
-	var colors := [Color.RED, Color.GREEN, Color.GOLD, Color.DODGER_BLUE]
-	for i in 25:
-		var bulb := MeshInstance3D.new()
-		var sm := SphereMesh.new()
-		sm.radius = 0.15
-		sm.height = 0.3
-		bulb.mesh = sm
-		bulb.material_override = _emissive(colors[i % colors.size()], 2.5)
-		var x := -12.0 + i
-		bulb.position = Vector3(x, 7.0 - 0.6 * sin(float(i) / 24.0 * PI * 4.0) ** 2, -13.3)
-		add_child(bulb)
-		garland.append(bulb)
-
-
-## Deux yeux rouges dans le noir...
-func _build_eyes() -> void:
-	eyes = Node3D.new()
-	for side in [-1, 1]:
-		var eye := MeshInstance3D.new()
-		var sm := SphereMesh.new()
-		sm.radius = 0.12
-		sm.height = 0.12
-		eye.mesh = sm
-		eye.material_override = _emissive(Color(1, 0.05, 0.02), 8.0)
-		eye.position.x = side * 0.35
-		eyes.add_child(eye)
-	eyes.visible = false
-	add_child(eyes)
+	var sun := DirectionalLight3D.new()
+	sun.light_color = Color(1.0, 0.95, 0.88)
+	sun.light_energy = 1.1
+	sun.rotation_degrees = Vector3(-35, -40, 0)
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 60.0
+	add_child(sun)
 
 
 # --- Cube -------------------------------------------------------------------
 
+func _cube_width() -> float:
+	return current_size * CUBIE_SIZE
+
+
+func _default_distance() -> float:
+	return _cube_width() * 2.6 + 0.5
+
+
 func _new_cube(size: int) -> void:
 	current_size = size
-	cube.position = Vector3.ZERO
-	cube.scale = Vector3.ONE
+	cube.rotation = Vector3.ZERO
+	cube.scale = Vector3.ONE * CUBIE_SIZE
 	cube.build(size)
 	cube.scramble(SCRAMBLE_MOVES[size])
 	cube.set_corruption(GameState.dread())
-	halo.position = Vector3(0, -size / 2.0 - 0.9, 0)
-	halo.scale = Vector3.ONE * (size * 0.6 + 0.4)
-	distance = size * 2.2 + 5.0
-	tension = 0.0
+	cube_home = Workshop.STATION_TOP + Vector3(0, 0.3 + _cube_width() / 2.0, 0)
+	cube.position = cube_home
+	distance = _default_distance()
 	delivering = false
 	send_button.disabled = true
 	_set_status("Résous le cube %dx%d (récompense : %d or)" % [size, size, GameState.reward_for(size)])
@@ -245,6 +175,7 @@ func _on_move_finished() -> void:
 		send_button.disabled = not cube.is_solved()
 
 
+## Le cube rétrécit, file dans le feu de la cheminée et monte vers le Père Noël.
 func _on_send_pressed() -> void:
 	if delivering or not cube.is_solved():
 		return
@@ -252,11 +183,13 @@ func _on_send_pressed() -> void:
 	send_button.disabled = true
 	_set_status("Envoi par la cheminée...")
 	var tween := create_tween().set_parallel()
-	tween.tween_property(cube, "position", Vector3(0, 20, -4), 1.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
-	tween.tween_property(cube, "scale", Vector3.ONE * 0.2, 1.4)
-	tween.tween_property(cube, "rotation", Vector3(0, TAU * 2, 0), 1.4)
+	tween.tween_property(cube, "scale", Vector3.ONE * CUBIE_SIZE * 0.35, 1.1)
+	tween.tween_property(cube, "rotation", Vector3(0, TAU, 0), 1.1)
+	tween.tween_property(cube, "position", Workshop.FIREPLACE_MOUTH, 1.1) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tween.chain().tween_property(cube, "position", Workshop.CHIMNEY_TOP, 0.9) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	await tween.finished
-	cube.rotation = Vector3.ZERO
 	var letter := GameState.deliver(current_size)
 	_show_letter(letter)
 	_new_cube(current_size)
@@ -265,85 +198,92 @@ func _on_send_pressed() -> void:
 func _on_size_pressed(size: int) -> void:
 	if delivering or cube.busy:
 		return
-	if GameState.is_unlocked(size):
-		_new_cube(size)
-	elif GameState.try_unlock(size):
+	if GameState.is_unlocked(size) or GameState.try_unlock(size):
 		_new_cube(size)
 	else:
 		_set_status("Pas assez d'or pour le %dx%d (il faut %d)." % [size, size, GameState.price_for(size)])
+
+
+# --- Modes --------------------------------------------------------------------
+
+func _set_mode(new_mode: Mode) -> void:
+	mode = new_mode
+	var walking := mode == Mode.WALK
+	walk_hud.visible = walking
+	solve_ui.visible = not walking
+	_drag_body = null
+	_orbiting = false
+	if walking:
+		player.camera.current = true
+	else:
+		if not delivering:
+			cube.position = cube_home
+		# La caméra part de la vue du lutin et glisse jusqu'au cube.
+		var to_player := player.global_position - cube_home
+		yaw = atan2(to_player.x, to_player.z)
+		pitch = -0.35
+		distance = _default_distance()
+		_blend_from = player.camera.global_transform
+		_blend = 0.0
+		solve_camera.global_transform = _blend_from
+		solve_camera.current = true
+	_update_controls()
+
+
+func _update_controls() -> void:
+	player.controls_enabled = mode == Mode.WALK and not paused
+	if player.controls_enabled:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	else:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+## Le lutin est-il assez près du socle, et le regarde-t-il ?
+func _can_use_station() -> bool:
+	if delivering:
+		return false
+	var eye := player.camera.global_position
+	var to_cube := cube_home - eye
+	if Vector2(to_cube.x, to_cube.z).length() > USE_DISTANCE:
+		return false
+	var forward := -player.camera.global_transform.basis.z
+	return forward.dot(to_cube.normalized()) > 0.6
 
 
 # --- Boucle -----------------------------------------------------------------
 
 func _process(delta: float) -> void:
 	_time += delta
-	var dread := GameState.dread()
-
-	# La peur monte tant que le cube n'est pas résolu.
-	if cube.is_scrambled and not delivering and not paused and send_button.disabled:
-		tension += delta / TIME_LIMIT[current_size] * (1.0 + dread)
-		if tension >= 1.0:
-			_scare()
-	fear_bar.value = tension * 100.0
-
-	_update_lamp(delta, dread)
-	_update_eyes(dread)
-	_update_garland(dread)
-	_update_camera(delta)
-	(halo.material_override as StandardMaterial3D).emission_energy_multiplier = 1.6 + 0.6 * sin(_time * 2.0)
+	if mode == Mode.SOLVE:
+		_update_solve_camera(delta)
+	else:
+		_update_walk_hud(delta)
+		# Le cube flotte doucement au-dessus du socle.
+		if not delivering:
+			cube.position = cube_home + Vector3(0, sin(_time * 1.5) * 0.04, 0)
 
 
-func _update_lamp(delta: float, dread: float) -> void:
-	_blackout = maxf(_blackout - delta, 0.0)
-	var energy := lerpf(3.0, 1.0, tension) * lerpf(1.0, 0.7, dread)
-	var flicker_chance := 0.005 + tension * 0.08 + dread * 0.03
-	if _blackout > 0.0:
-		energy = 0.0
-	elif randf() < flicker_chance:
-		energy *= randf_range(0.0, 0.4)
-	lamp.light_energy = energy
-	# Le jeu reste clair, mais s'assombrit un peu quand la peur monte.
-	var gloom := maxf(tension, dread * 0.5)
-	env.ambient_light_energy = 0.1 if _blackout > 0.0 else lerpf(1.0, 0.45, gloom)
-	fill_light.light_energy = 0.05 if _blackout > 0.0 else lerpf(0.8, 0.4, gloom)
+func _update_walk_hud(delta: float) -> void:
+	var near := _can_use_station()
+	prompt_label.visible = near
+	if near:
+		prompt_label.text = "%s : résoudre le cube %dx%d" % [Player.key_label(KEY_E), current_size, current_size]
+	if _hint_time > 0.0:
+		_hint_time -= delta
+		hint_label.modulate.a = clampf(_hint_time, 0.0, 1.0)
 
 
-func _update_eyes(dread: float) -> void:
-	var threshold := 0.45 - dread * 0.3
-	var blink := fmod(_time, 4.0) < 0.12
-	eyes.visible = (tension > threshold or _blackout > 0.0) and not blink
-	var t := clampf((tension - threshold) / (1.0 - threshold), 0.0, 1.0)
-	if _blackout > 0.0:
-		t = 1.0
-	eyes.position = Vector3(lerpf(-6, -1.5, t), lerpf(1.5, 0.8, t), lerpf(-12, -3, t))
-	eyes.look_at(camera.global_position)
-
-
-func _update_garland(dread: float) -> void:
-	for i in garland.size():
-		var m: StandardMaterial3D = garland[i].material_override
-		var on := fmod(_time * 2.0 + i * 0.37, 2.0) > 0.4
-		if dread > 0.5:
-			m.emission = Color(0.8, 0, 0)
-		m.emission_energy_multiplier = 2.5 if on else 0.3
-
-
-func _update_camera(delta: float) -> void:
-	_shake = maxf(_shake - delta * 2.0, 0.0)
-	var offset := Vector3(
-		cos(pitch) * sin(yaw), -sin(pitch), cos(pitch) * cos(yaw)) * distance
-	var jitter := Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * _shake * 0.3
-	camera.position = offset + jitter
-	camera.look_at(Vector3.ZERO)
-
-
-## Quand la peur atteint 100 %, « il » vient toucher ton cube.
-func _scare() -> void:
-	tension = 0.35
-	_blackout = 1.2
-	_shake = 1.0
-	cube.corrupt(current_size + 1)
-	_set_status("... quelque chose a touché ton cube.")
+func _update_solve_camera(delta: float) -> void:
+	# On empêche la caméra de passer sous le plancher.
+	var max_pitch := asin(clampf((cube_home.y - 0.25) / distance, -1.0, 1.0))
+	pitch = clampf(pitch, -1.35, minf(max_pitch, 1.2))
+	var offset := Vector3(cos(pitch) * sin(yaw), -sin(pitch), cos(pitch) * cos(yaw)) * distance
+	var target := Transform3D(Basis(), cube_home + offset).looking_at(cube_home, Vector3.UP)
+	if _blend < 1.0:
+		_blend = minf(_blend + delta / 0.6, 1.0)
+		solve_camera.global_transform = _blend_from.interpolate_with(target, smoothstep(0.0, 1.0, _blend))
+	else:
+		solve_camera.global_transform = target
 
 
 # --- Entrées ----------------------------------------------------------------
@@ -355,8 +295,22 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if paused:
 		return
+
+	if mode == Mode.WALK:
+		if event.is_action_pressed("interact") and _can_use_station():
+			_set_mode(Mode.SOLVE)
+		elif event is InputEventMouseButton and event.is_pressed():
+			_update_controls()  # reprend la souris si elle avait été libérée
+		return
+
+	# --- Mode résolution ---
+	if event.is_action_pressed("interact"):
+		_set_mode(Mode.WALK)
+		return
+
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
+		var w := _cube_width()
 		if mb.button_index == MOUSE_BUTTON_LEFT:
 			if mb.pressed:
 				_start_drag(mb.position)
@@ -366,16 +320,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif mb.button_index == MOUSE_BUTTON_RIGHT:
 			_orbiting = mb.pressed
 		elif mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
-			distance = maxf(distance - 0.6, current_size + 2.0)
+			distance = maxf(distance - w * 0.15, w * 1.4 + 0.3)
 		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
-			distance = minf(distance + 0.6, 30.0)
+			distance = minf(distance + w * 0.15, w * 4.5 + 1.5)
 
 	elif event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
 		if _orbiting:
 			var sens := 0.006 * Settings.mouse_sensitivity
 			yaw -= mm.relative.x * sens
-			pitch = clampf(pitch - mm.relative.y * sens, -1.4, 1.4)
+			pitch = clampf(pitch - mm.relative.y * sens, -1.35, 1.2)
 		elif _drag_body and not _drag_used:
 			var drag := mm.position - _drag_start
 			if drag.length() > DRAG_THRESHOLD:
@@ -395,11 +349,12 @@ func _start_drag(screen_pos: Vector2) -> void:
 	_drag_start = screen_pos
 	_drag_used = false
 	if delivering:
+		_orbiting = true
 		return
-	var from := camera.project_ray_origin(screen_pos)
-	var to := from + camera.project_ray_normal(screen_pos) * 100.0
+	var from := solve_camera.project_ray_origin(screen_pos)
+	var to := from + solve_camera.project_ray_normal(screen_pos) * 20.0
 	var hit := get_world_3d().direct_space_state.intersect_ray(
-		PhysicsRayQueryParameters3D.create(from, to))
+		PhysicsRayQueryParameters3D.create(from, to, CUBE_LAYER))
 	if hit.is_empty():
 		_orbiting = true
 		return
@@ -413,16 +368,17 @@ func _start_drag(screen_pos: Vector2) -> void:
 
 
 func _apply_drag(drag: Vector2) -> void:
-	# On cherche, parmi les 2 axes du plan de la face, celui qui suit le mieux la souris.
+	# Parmi les 2 axes du plan de la face, on prend celui qui suit le mieux la souris.
 	var best_dir := Vector3.ZERO
 	var best_dot := 0.0
-	var origin := camera.unproject_position(_drag_point)
+	var origin := solve_camera.unproject_position(_drag_point)
+	var step := _cube_width() * 0.2
 	for axis in 3:
 		if absf(_drag_normal[axis]) > 0.5:
 			continue
 		var v := Vector3.ZERO
 		v[axis] = 1.0
-		var screen_v := (camera.unproject_position(_drag_point + v * 0.5) - origin).normalized()
+		var screen_v := (solve_camera.unproject_position(_drag_point + v * step) - origin).normalized()
 		var d := screen_v.dot(drag.normalized())
 		if absf(d) > absf(best_dot):
 			best_dot = d
@@ -436,74 +392,21 @@ func _apply_drag(drag: Vector2) -> void:
 func _build_ui() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
-	var root := Control.new()
-	root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var root := _full_rect(Control.new())
 	layer.add_child(root)
 
-	var margin := MarginContainer.new()
-	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Or (toujours visible)
+	var top_margin := _full_rect(MarginContainer.new())
 	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 16)
-	root.add_child(margin)
-
-	var vbox := VBoxContainer.new()
-	vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	margin.add_child(vbox)
-
-	# Haut : argent + tailles
-	var top := HBoxContainer.new()
-	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vbox.add_child(top)
+		top_margin.add_theme_constant_override("margin_" + side, 16)
+	root.add_child(top_margin)
 	money_label = _label("", 28, Color(1, 0.85, 0.3))
-	top.add_child(money_label)
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top.add_child(spacer)
-	for size in GameState.CUBES:
-		var b := Button.new()
-		b.custom_minimum_size = Vector2(120, 40)
-		b.focus_mode = Control.FOCUS_NONE
-		b.pressed.connect(_on_size_pressed.bind(size))
-		top.add_child(b)
-		size_buttons[size] = b
+	money_label.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	money_label.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	top_margin.add_child(money_label)
 
-	# Jauge de peur
-	var fear_box := HBoxContainer.new()
-	fear_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vbox.add_child(fear_box)
-	fear_box.add_child(_label("Peur", 18, Color(0.9, 0.3, 0.3)))
-	fear_bar = ProgressBar.new()
-	fear_bar.custom_minimum_size = Vector2(260, 20)
-	fear_bar.show_percentage = false
-	var fill := StyleBoxFlat.new()
-	fill.bg_color = Color(0.6, 0.0, 0.05)
-	fear_bar.add_theme_stylebox_override("fill", fill)
-	fear_box.add_child(fear_bar)
-
-	var mid := Control.new()
-	mid.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	mid.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vbox.add_child(mid)
-
-	# Bas : statut, bouton d'envoi, aide
-	status_label = _label("", 22, Color.WHITE)
-	vbox.add_child(status_label)
-	var bottom := HBoxContainer.new()
-	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vbox.add_child(bottom)
-	send_button = Button.new()
-	send_button.text = "Envoyer au Père Noël"
-	send_button.custom_minimum_size = Vector2(260, 48)
-	send_button.focus_mode = Control.FOCUS_NONE
-	send_button.pressed.connect(_on_send_pressed)
-	bottom.add_child(send_button)
-	var help := _label(
-		"  Clic gauche + glisser sur le cube : tourner une tranche   |   Clic droit (ou glisser dans le vide) : caméra\n" +
-		"  Molette : zoom   |   Ctrl+Z : annuler   |   Échap : pause   |   ` : résoudre (debug)", 14, Color(0.95, 0.95, 1.0))
-	bottom.add_child(help)
+	_build_walk_hud(root)
+	_build_solve_ui(root)
 
 	# Lettre du Père Noël
 	letter_panel = PanelContainer.new()
@@ -524,6 +427,85 @@ func _build_ui() -> void:
 	root.add_child(letter_panel)
 
 	_build_pause_menu()
+
+
+## Viseur, message « E : résoudre » et rappel des touches.
+func _build_walk_hud(root: Control) -> void:
+	walk_hud = _full_rect(Control.new())
+	root.add_child(walk_hud)
+
+	var crosshair := ColorRect.new()
+	crosshair.color = Color(1, 1, 1, 0.8)
+	crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	crosshair.set_anchors_preset(Control.PRESET_CENTER)
+	crosshair.offset_left = -3
+	crosshair.offset_top = -3
+	crosshair.offset_right = 3
+	crosshair.offset_bottom = 3
+	walk_hud.add_child(crosshair)
+
+	prompt_label = _full_rect(_label("", 26, Color.WHITE)) as Label
+	prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	prompt_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	prompt_label.offset_top = 110
+	walk_hud.add_child(prompt_label)
+
+	var keys := "%s%s%s%s" % [Player.key_label(KEY_W), Player.key_label(KEY_A),
+		Player.key_label(KEY_S), Player.key_label(KEY_D)]
+	hint_label = _full_rect(_label(
+		"%s : marcher   |   Souris : regarder   |   Maj : courir   |   Espace : sauter   |   %s : utiliser   |   Échap : pause"
+		% [keys, Player.key_label(KEY_E)], 18, Color.WHITE)) as Label
+	hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	hint_label.offset_bottom = -24
+	walk_hud.add_child(hint_label)
+
+
+## Boutons de taille, statut, bouton d'envoi et aide (mode résolution).
+func _build_solve_ui(root: Control) -> void:
+	solve_ui = _full_rect(MarginContainer.new())
+	for side in ["left", "right", "top", "bottom"]:
+		solve_ui.add_theme_constant_override("margin_" + side, 16)
+	root.add_child(solve_ui)
+
+	var vbox := _full_rect(VBoxContainer.new())
+	solve_ui.add_child(vbox)
+
+	var top := HBoxContainer.new()
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_child(top)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(spacer)
+	for size in GameState.CUBES:
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(120, 40)
+		b.focus_mode = Control.FOCUS_NONE
+		b.pressed.connect(_on_size_pressed.bind(size))
+		top.add_child(b)
+		size_buttons[size] = b
+
+	var mid := Control.new()
+	mid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	mid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_child(mid)
+
+	status_label = _label("", 22, Color.WHITE)
+	vbox.add_child(status_label)
+	var bottom := HBoxContainer.new()
+	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bottom.add_theme_constant_override("separation", 12)
+	vbox.add_child(bottom)
+	send_button = UIStyle.button("Envoyer au Père Noël", 22, Vector2(260, 48))
+	send_button.pressed.connect(_on_send_pressed)
+	bottom.add_child(send_button)
+	var leave := UIStyle.button("Quitter le poste (%s)" % Player.key_label(KEY_E), 20, Vector2(220, 48))
+	leave.pressed.connect(_set_mode.bind(Mode.WALK))
+	bottom.add_child(leave)
+	bottom.add_child(_label(
+		"Clic gauche + glisser sur le cube : tourner une tranche   |   Clic droit (ou glisser à côté) : tourner autour\n" +
+		"Molette : zoom   |   Ctrl+Z : annuler   |   Échap : pause   |   ` : résoudre (debug)", 14, Color.WHITE))
 
 
 func _build_pause_menu() -> void:
@@ -570,6 +552,7 @@ func _set_paused(value: bool) -> void:
 			child.queue_free()
 	_drag_body = null
 	_orbiting = false
+	_update_controls()
 
 
 func _open_settings() -> void:
@@ -579,6 +562,12 @@ func _open_settings() -> void:
 	panel.closed.connect(func():
 		panel.queue_free()
 		pause_box.visible = true)
+
+
+func _full_rect(c: Control) -> Control:
+	c.set_anchors_preset(Control.PRESET_FULL_RECT)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return c
 
 
 func _label(text: String, font_size: int, color: Color) -> Label:

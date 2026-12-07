@@ -87,6 +87,8 @@ func _make_cubie(pos: Vector3, half: float) -> Node3D:
 
 	# Collision pour pouvoir cliquer sur le cube.
 	var static_body := StaticBody3D.new()
+	static_body.collision_layer = 2  # couche « cube » : seule la souris la vise
+	static_body.collision_mask = 0
 	var shape := CollisionShape3D.new()
 	var box_shape := BoxShape3D.new()
 	box_shape.size = Vector3.ONE
