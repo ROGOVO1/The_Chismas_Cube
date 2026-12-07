@@ -1,7 +1,7 @@
 class_name Player
 extends CharacterBody3D
 ## Le lutin, en vue à la première personne : marcher, courir, sauter, regarder autour.
-## Les touches suivent leur place sur le clavier : ZQSD en AZERTY, WASD en QWERTY.
+## Disposition QWERTY : W A S D pour marcher (ou les flèches).
 
 const WALK_SPEED := 3.5
 const SPRINT_SPEED := 6.5
@@ -79,12 +79,14 @@ func _physics_process(delta: float) -> void:
 	camera.position = Vector3(cos(_bob * 0.5) * 0.025, absf(sin(_bob)) * 0.045, 0) * amount
 
 
-## Nom de la touche à afficher, selon le clavier du joueur (ex : W -> « Z » en AZERTY).
-static func key_label(physical: Key) -> String:
-	return OS.get_keycode_string(DisplayServer.keyboard_get_keycode_from_physical(physical))
+## Nom de la touche à afficher (disposition QWERTY).
+static func key_label(key: Key) -> String:
+	return OS.get_keycode_string(key)
 
 
 ## Crée les actions de déplacement si elles n'existent pas encore.
+## Chaque touche marche par sa lettre (W, A, S, D) ET par sa place sur un clavier
+## QWERTY : WASD fonctionne quel que soit le réglage du clavier de l'ordinateur.
 static func ensure_input_actions() -> void:
 	var actions := {
 		"move_forward": [KEY_W, KEY_UP],
@@ -100,6 +102,9 @@ static func ensure_input_actions() -> void:
 			continue
 		InputMap.add_action(action)
 		for key in actions[action]:
-			var ev := InputEventKey.new()
-			ev.physical_keycode = key
-			InputMap.action_add_event(action, ev)
+			var by_place := InputEventKey.new()
+			by_place.physical_keycode = key
+			InputMap.action_add_event(action, by_place)
+			var by_letter := InputEventKey.new()
+			by_letter.keycode = key
+			InputMap.action_add_event(action, by_letter)

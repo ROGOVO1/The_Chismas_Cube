@@ -2,7 +2,7 @@ extends Node3D
 ## Le jeu : on se promène dans l'atelier et dehors, puis on résout des cubes au socle.
 ##
 ## Deux modes :
-##   WALK  : le lutin marche (ZQSD/WASD + souris). E près du socle pour résoudre.
+##   WALK  : le lutin marche (WASD + souris). E près du socle pour résoudre.
 ##   SOLVE : caméra autour du cube, on le tourne à la souris. E pour repartir.
 
 enum Mode { WALK, SOLVE }
@@ -341,7 +341,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if key.keycode == KEY_Z and key.ctrl_pressed:
 			cube.undo()
 		elif key.physical_keycode == KEY_QUOTELEFT or key.keycode == KEY_QUOTELEFT:
-			# Touche ` (en haut à gauche, sous Échap : ² sur un clavier AZERTY)
+			# Touche ` (en haut à gauche, sous Échap)
 			cube.debug_solve()
 
 

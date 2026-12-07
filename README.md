@@ -21,7 +21,7 @@ effacement de la sauvegarde.
 
 | Action | Contrôle |
 |---|---|
-| Marcher | ZQSD sur AZERTY (WASD sur QWERTY) ou les flèches |
+| Marcher | W A S D (disposition QWERTY) ou les flèches |
 | Regarder autour | Souris |
 | Courir | Maj |
 | Sauter | Espace |
@@ -37,7 +37,7 @@ effacement de la sauvegarde.
 | Zoom | Molette |
 | Annuler | Ctrl+Z |
 | Quitter le poste | E |
-| Résoudre (debug) | `` ` `` (touche en haut à gauche, ² sur AZERTY) |
+| Résoudre (debug) | `` ` `` (touche en haut à gauche, sous Échap) |
 
 ## Cubes
 
