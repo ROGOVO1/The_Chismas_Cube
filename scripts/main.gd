@@ -386,8 +386,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		var key := event as InputEventKey
 		if key.keycode == KEY_Z and key.ctrl_pressed:
 			cube.undo()
-		# Touche ` (en haut à gauche, sous Échap : ² sur un clavier AZERTY)
 		elif key.physical_keycode == KEY_QUOTELEFT or key.keycode == KEY_QUOTELEFT:
+			# Touche ` (en haut à gauche, sous Échap : ² sur un clavier AZERTY)
 			cube.debug_solve()
 
 
