@@ -1,11 +1,13 @@
 extends Node3D
 ## Le jeu : on se promène dans l'atelier et dehors, puis on résout des cubes au socle.
 ##
-## Deux modes :
-##   WALK  : le lutin marche (WASD + souris). E près du socle pour résoudre.
-##   SOLVE : caméra autour du cube, on le tourne à la souris. E pour repartir.
+## Les modes :
+##   WALK     : le lutin marche (WASD + souris). E pour utiliser ce qu'il regarde.
+##   SOLVE    : caméra autour du cube, on le tourne à la souris. E pour repartir.
+##   CUTSCENE : la première arrivée, en voiture (voir arrival.gd).
+##   KEYPAD   : le clavier à code du portail est ouvert.
 
-enum Mode { WALK, SOLVE }
+enum Mode { WALK, SOLVE, CUTSCENE, KEYPAD }
 
 const SCRAMBLE_MOVES := {2: 10, 3: 20, 4: 35, 5: 50}
 const DRAG_THRESHOLD := 12.0
@@ -20,6 +22,8 @@ var paused := false
 var player: Player
 var workshop: Workshop
 var outside: Outside
+var gate: Gate
+var arrival: Arrival
 var env: Environment
 var solve_camera: Camera3D
 
@@ -57,6 +61,9 @@ var letter_panel: PanelContainer
 var letter_label: Label
 var pause_root: Control
 var pause_box: VBoxContainer
+var keypad: KeypadUI
+var message_label: Label
+var _message_tween: Tween
 var _hint_time := 14.0
 var _letter_tween: Tween
 var wind: AudioStreamPlayer
@@ -71,9 +78,16 @@ func _ready() -> void:
 	add_child(workshop)
 	outside = Outside.new()
 	add_child(outside)
+	gate = Gate.new()
+	add_child(gate)
+	gate.keypad_requested.connect(_open_keypad)
+	gate.mat_moved.connect(func(): _show_message("Il y avait un papier sous le tapis..."))
+	if GameState.gate_open:
+		gate.open(true)
 
 	player = Player.new()
-	player.position = PLAYER_START
+	# Tant que le portail est fermé, on commence dehors, devant le portail.
+	player.position = PLAYER_START if GameState.gate_open else Gate.ARRIVAL_SPOT
 	add_child(player)
 	outside.follow_target = player
 
@@ -94,12 +108,59 @@ func _ready() -> void:
 	_apply_settings()
 
 	_new_cube(GameState.unlocked_sizes.max())
-	_set_mode(Mode.WALK, false)
+	if not GameState.arrived:
+		_start_arrival()  # la toute première fois : on arrive en voiture
+	else:
+		_set_mode(Mode.WALK, false)
+		if not GameState.gate_open:
+			_show_message("Le portail de l'usine est fermé. Il faut trouver le code...")
 
 	# Sons d'ambiance : musique douce, feu de cheminée (en 3D), vent dehors
 	Sound.play_music("music_box", -16.0, 3.0)
 	Sound.make_3d("fire", self, Workshop.FIREPLACE_MOUTH + Vector3(0.4, 0, 0), 0.0, 2.0, 16.0)
 	wind = Sound.make_loop_player("wind", self, -30.0)
+
+
+# --- Arrivée et portail -------------------------------------------------------------
+
+func _start_arrival() -> void:
+	arrival = Arrival.new()
+	add_child(arrival)
+	arrival.watch_target = player.camera
+	arrival.finished.connect(_on_arrival_finished)
+	outside.follow_target = arrival.car  # la neige tombe autour de la voiture
+	_set_mode(Mode.CUTSCENE, false)
+	arrival.start()
+
+
+func _on_arrival_finished() -> void:
+	GameState.mark_arrived()
+	outside.follow_target = player
+	player.position = Gate.ARRIVAL_SPOT
+	player.rotation.y = 0.0  # face au portail
+	_hint_time = 14.0
+	_set_mode(Mode.WALK, false)
+	_show_message("Le portail est fermé. Il faut le code...")
+
+
+func _open_keypad() -> void:
+	if gate.is_open:
+		return
+	keypad.open()
+	_set_mode(Mode.KEYPAD)
+
+
+func _on_code_submitted(entry: String) -> void:
+	if not gate.check(entry):
+		keypad.show_error()
+		return
+	keypad.show_success()
+	GameState.mark_gate_open()
+	await get_tree().create_timer(0.8).timeout
+	if mode == Mode.KEYPAD:
+		_set_mode(Mode.WALK, false)
+	gate.open()
+	_show_message("Le portail s'ouvre... Bienvenue à l'usine du Père Noël.")
 
 
 func _apply_settings() -> void:
@@ -239,14 +300,15 @@ func _set_mode(new_mode: Mode, with_sound := true) -> void:
 	mode = new_mode
 	if with_sound:
 		Sound.play("click", -10.0)
-	var walking := mode == Mode.WALK
-	walk_hud.visible = walking
-	solve_ui.visible = not walking
+	walk_hud.visible = mode == Mode.WALK
+	solve_ui.visible = mode == Mode.SOLVE
+	keypad.visible = mode == Mode.KEYPAD
+	money_label.visible = mode != Mode.CUTSCENE
 	_drag_body = null
 	_orbiting = false
-	if walking:
+	if mode == Mode.WALK or mode == Mode.KEYPAD:
 		player.camera.current = true
-	else:
+	elif mode == Mode.SOLVE:
 		if not delivering:
 			cube.position = cube_home
 		# La caméra part de la vue du lutin et glisse jusqu'au cube.
@@ -263,10 +325,17 @@ func _set_mode(new_mode: Mode, with_sound := true) -> void:
 
 func _update_controls() -> void:
 	player.controls_enabled = mode == Mode.WALK and not paused
-	if player.controls_enabled:
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	else:
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	# Dans la voiture aussi, on regarde autour de soi avec la souris.
+	var look := (mode == Mode.WALK or mode == Mode.CUTSCENE) and not paused
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if look else Input.MOUSE_MODE_VISIBLE
+
+
+## Ce que le lutin peut utiliser avec E, selon ce qu'il regarde :
+## {"text": ..., "do": Callable}, ou {} s'il n'y a rien.
+func _find_interaction() -> Dictionary:
+	if _can_use_station():
+		return {"text": "résoudre le cube %dx%d" % [current_size, current_size], "do": _set_mode.bind(Mode.SOLVE)}
+	return gate.interaction(player.camera)
 
 
 ## Le lutin est-il assez près du socle, et le regarde-t-il ?
@@ -285,23 +354,24 @@ func _can_use_station() -> bool:
 
 func _process(delta: float) -> void:
 	_time += delta
-	# Le vent est fort dehors et étouffé dans l'atelier
-	var wind_target := -26.0 if player.is_inside() else -9.0
+	# Le vent est fort dehors, et étouffé dans l'atelier ou dans la voiture
+	var wind_target := -26.0 if player.is_inside() or mode == Mode.CUTSCENE else -9.0
 	wind.volume_db = lerpf(wind.volume_db, wind_target, clampf(delta * 2.0, 0.0, 1.0))
 	if mode == Mode.SOLVE:
 		_update_solve_camera(delta)
 	else:
-		_update_walk_hud(delta)
+		if mode == Mode.WALK:
+			_update_walk_hud(delta)
 		# Le cube flotte doucement au-dessus du socle.
 		if not delivering:
 			cube.position = cube_home + Vector3(0, sin(_time * 1.5) * 0.04, 0)
 
 
 func _update_walk_hud(delta: float) -> void:
-	var near := _can_use_station()
-	prompt_label.visible = near
-	if near:
-		prompt_label.text = "%s : résoudre le cube %dx%d" % [Player.key_label(KEY_E), current_size, current_size]
+	var action := _find_interaction()
+	prompt_label.visible = not action.is_empty()
+	if prompt_label.visible:
+		prompt_label.text = "%s : %s" % [Player.key_label(KEY_E), action["text"]]
 	if _hint_time > 0.0:
 		_hint_time -= delta
 		hint_label.modulate.a = clampf(_hint_time, 0.0, 1.0)
@@ -336,14 +406,25 @@ func _update_solve_camera(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.is_pressed() and not event.is_echo() \
 			and (event as InputEventKey).keycode == KEY_ESCAPE:
-		_set_paused(not paused)
+		if mode == Mode.KEYPAD and not paused:
+			_set_mode(Mode.WALK, false)  # Échap ferme le clavier à code
+		else:
+			_set_paused(not paused)
 		return
-	if paused:
+	if paused or mode == Mode.CUTSCENE:
+		return  # (dans la voiture, Entrée et la souris sont gérées par arrival.gd)
+
+	if mode == Mode.KEYPAD:
+		if event.is_action_pressed("interact"):
+			_set_mode(Mode.WALK, false)
 		return
 
 	if mode == Mode.WALK:
-		if event.is_action_pressed("interact") and _can_use_station():
-			_set_mode(Mode.SOLVE)
+		if event.is_action_pressed("interact"):
+			var action := _find_interaction()
+			if not action.is_empty():
+				var use: Callable = action["do"]
+				use.call()
 		elif event is InputEventMouseButton and event.is_pressed():
 			_update_controls()  # reprend la souris si elle avait été libérée
 		return
@@ -474,6 +555,19 @@ func _build_ui() -> void:
 	letter_panel.visible = false
 	root.add_child(letter_panel)
 
+	# Petits messages en haut de l'écran (« Le portail est fermé... »)
+	message_label = _full_rect(_label("", 24, Color(1, 0.95, 0.8))) as Label
+	message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	message_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	message_label.offset_top = 90
+	message_label.modulate.a = 0.0
+	root.add_child(message_label)
+
+	keypad = KeypadUI.new()
+	keypad.visible = false
+	keypad.submitted.connect(_on_code_submitted)
+	root.add_child(keypad)
+
 	_build_pause_menu()
 
 
@@ -594,6 +688,8 @@ func _build_pause_menu() -> void:
 
 func _set_paused(value: bool) -> void:
 	paused = value
+	if arrival:
+		arrival.set_paused(value)
 	pause_root.visible = value
 	pause_box.visible = true
 	for child in pause_root.get_children():
@@ -641,6 +737,16 @@ func _refresh_ui() -> void:
 
 func _set_status(text: String) -> void:
 	status_label.text = text
+
+
+func _show_message(text: String) -> void:
+	message_label.text = text
+	message_label.modulate.a = 1.0
+	if _message_tween:
+		_message_tween.kill()
+	_message_tween = create_tween()
+	_message_tween.tween_interval(4.0)
+	_message_tween.tween_property(message_label, "modulate:a", 0.0, 1.0)
 
 
 func _show_letter(text: String) -> void:

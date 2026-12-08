@@ -1,7 +1,8 @@
 class_name Outside
 extends Node3D
 ## L'extérieur : sol enneigé, forêt de sapins, bonhomme de neige, traîneau,
-## lampadaires... et de la neige qui tombe autour du joueur.
+## lampadaires, la route qui arrive au portail... et de la neige qui tombe
+## autour du joueur.
 
 const AREA := 70.0  ## Le monde va de -AREA à +AREA (des murs invisibles l'entourent)
 const TREE_COUNT := 230
@@ -27,16 +28,27 @@ func _process(_delta: float) -> void:
 func _build_ground() -> void:
 	Props.box(self, Vector3(AREA * 4, 0.02, AREA * 4), Vector3(0, -0.01, 0), Props.mat(Props.SNOW, 1.0))
 	Props.solid_box(self, Vector3(AREA * 4, 1.0, AREA * 4), Vector3(0, -0.5, 0))
-	# Chemin de neige tassée devant la porte
-	Props.box(self, Vector3(2.4, 0.04, 22), Vector3(0, 0.0, 21.2), Props.mat(Color(0.8, 0.83, 0.9), 1.0))
+	var packed := Props.mat(Color(0.8, 0.83, 0.9), 1.0)
+	# Chemin de neige tassée, de la porte de l'atelier jusqu'au portail
+	var path_len := Gate.Z - 10.2
+	Props.box(self, Vector3(2.4, 0.04, path_len), Vector3(0, 0.0, 10.2 + path_len / 2.0), packed)
+	# La route qui arrive de la forêt jusqu'au portail, avec des traces de pneus
+	var road_len := AREA * 2.0 - 1.0 - Gate.Z
+	var road_mid := Gate.Z + road_len / 2.0
+	Props.box(self, Vector3(3.4, 0.04, road_len), Vector3(0, 0.0, road_mid), packed)
+	for x in [-0.84, 0.84]:
+		Props.box(self, Vector3(0.28, 0.02, road_len), Vector3(x, 0.03, road_mid), Props.mat(Color(0.68, 0.7, 0.76), 1.0))
 
 
 func _build_props() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1225
-	# Lampadaires le long du chemin
-	for z in [14.0, 22.0, 30.0]:
+	# Lampadaires le long du chemin (dans la cour), puis de la route
+	for z in [14.0, 22.0]:
 		for x in [-1.9, 1.9]:
+			Props.lamp_post(self, Vector3(x, 0, z))
+	for z in [28.0, 42.0, 56.0]:
+		for x in [-2.4, 2.4]:
 			Props.lamp_post(self, Vector3(x, 0, z))
 	# Bonshommes de neige
 	Props.snowman(self, Vector3(5.5, 0, 17), -90.0)
@@ -64,16 +76,16 @@ func _build_props() -> void:
 		placed += 1
 
 
-## Zones où on ne met ni arbres ni rochers : l'atelier, le chemin, les décors.
+## Zones où on ne met ni arbres ni rochers : la cour clôturée (avec l'atelier),
+## la route et le grand sapin.
 func _is_reserved(p: Vector3, margin: float) -> bool:
-	if absf(p.x) < 8.0 + 3.0 + margin and absf(p.z) < 10.0 + 3.0 + margin:
+	var m := 2.0 + margin
+	if p.x > Gate.YARD_MIN.x - m and p.x < Gate.YARD_MAX.x + m \
+			and p.z > Gate.YARD_MIN.y - m and p.z < Gate.YARD_MAX.y + m:
 		return true
-	if absf(p.x) < 3.0 + margin and p.z > 9.0 and p.z < 36.0:
+	if absf(p.x) < 4.5 + margin and p.z > 0.0:
 		return true
-	for spot in [Vector3(6, 0, 17.5), Vector3(-6.5, 0, 18.5), Vector3(-7, 0, 27.5)]:
-		if p.distance_to(spot) < 3.5 + margin:
-			return true
-	return false
+	return p.distance_to(Vector3(-7, 0, 27.5)) < 3.5 + margin
 
 
 ## Une forêt de sapins enneigés. On utilise des MultiMesh : chaque partie
@@ -98,6 +110,26 @@ func _build_trees() -> void:
 			continue
 		positions.append(p)
 		var s := rng.randf_range(0.7, 1.4)
+		trees.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s), p))
+	# Encore des sapins au bord de la route, plus loin que le monde où l'on marche :
+	# c'est ce qu'on voit de la voiture en arrivant.
+	tries = 0
+	var extra := 0
+	while extra < 70 and tries < 5000:
+		tries += 1
+		var p := Vector3(rng.randf_range(-30, 30), 0, rng.randf_range(AREA, AREA + 45))
+		if _is_reserved(p, 1.0):
+			continue
+		var too_close := false
+		for q in positions:
+			if p.distance_squared_to(q) < 9.0:
+				too_close = true
+				break
+		if too_close:
+			continue
+		positions.append(p)
+		extra += 1
+		var s := rng.randf_range(0.8, 1.4)
 		trees.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s), p))
 
 	# Un sapin « modèle » de 6 m : [forme, position, matériau]

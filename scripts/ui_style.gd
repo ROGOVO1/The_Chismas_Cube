@@ -18,7 +18,8 @@ static func box(bg: Color, border := GOLD, border_width := 2, radius := 10) -> S
 	return s
 
 
-static func button(text: String, font_size := 26, min_size := Vector2(280, 56)) -> Button:
+## sound : le bruitage joué quand on clique ("" pour aucun).
+static func button(text: String, font_size := 26, min_size := Vector2(280, 56), sound := "click") -> Button:
 	var b := Button.new()
 	b.text = text
 	b.custom_minimum_size = min_size
@@ -32,7 +33,8 @@ static func button(text: String, font_size := 26, min_size := Vector2(280, 56)) 
 	b.add_theme_stylebox_override("hover", box(RED_HOVER))
 	b.add_theme_stylebox_override("pressed", box(RED_PRESSED))
 	b.add_theme_stylebox_override("disabled", box(RED.darkened(0.5), GOLD.darkened(0.5)))
-	b.pressed.connect(func(): Sound.play("click", -4.0))
+	if sound != "":
+		b.pressed.connect(func(): Sound.play(sound, -4.0))
 	return b
 
 

@@ -118,6 +118,19 @@ static func _instance(parent: Node3D, mesh: Mesh, pos: Vector3, material: Materi
 	return mi
 
 
+## Un cylindre tendu entre deux points (bras, pattes, tiges...).
+static func limb(parent: Node3D, a: Vector3, b: Vector3, radius: float, material: Material) -> MeshInstance3D:
+	var mi := cylinder(parent, radius, radius, a.distance_to(b), (a + b) / 2.0, material, Vector3.ZERO, 8)
+	# Le cylindre est vertical (axe Y) : on construit une base dont l'axe Y va de a vers b.
+	var up := (b - a).normalized()
+	var side := up.cross(Vector3.FORWARD)
+	if side.length() < 0.01:
+		side = up.cross(Vector3.RIGHT)
+	side = side.normalized()
+	mi.basis = Basis(side, up, side.cross(up))
+	return mi
+
+
 ## Collision invisible en forme de boîte (pour que le joueur ne traverse pas).
 static func solid_box(parent: Node3D, size: Vector3, pos: Vector3, rot_deg := Vector3.ZERO) -> StaticBody3D:
 	var body := StaticBody3D.new()
@@ -470,3 +483,118 @@ static func log_pile(parent: Node3D, pos: Vector3, rot_y := 0.0) -> Node3D:
 	box(g, Vector3(0.9, 0.08, 1.8), Vector3(0, 0.82, 0), mat(SNOW, 1.0))
 	solid_box(g, Vector3(1.3, 0.9, 1.8), Vector3(0, 0.45, 0))
 	return g
+
+
+## Un renne assis (au volant !). L'origine est le dessus du siège, il regarde vers -Z.
+## Renvoie {"node", "head"} : la tête peut tourner pour suivre quelqu'un du regard...
+static func reindeer_driver(parent: Node3D, pos: Vector3, hands: Vector3) -> Dictionary:
+	var g := group(parent, pos)
+	g.scale = Vector3.ONE * 0.8
+	var fur := mat(Color(0.45, 0.29, 0.17), 0.95)
+	var light_fur := mat(Color(0.82, 0.72, 0.58), 0.95)
+	var dark := mat(Color(0.05, 0.04, 0.04), 0.3)
+	var antler := mat(Color(0.86, 0.8, 0.66), 0.7)
+	# Corps, ventre clair, écharpe rouge
+	sphere(g, 0.22, Vector3(0, 0.3, 0.05), fur, Vector3(1.0, 1.35, 0.85))
+	sphere(g, 0.16, Vector3(0, 0.28, -0.08), light_fur, Vector3(0.9, 1.2, 0.55))
+	torus(g, 0.07, 0.14, Vector3(0, 0.56, 0), mat(RED, 0.9))
+	cylinder(g, 0.07, 0.08, 0.22, Vector3(0, 0.62, -0.02), fur)
+	# Pattes avant jusqu'au volant (hands : position des mains, repère du renne non réduit)
+	var h := hands / 0.8
+	for side in [-1, 1]:
+		var shoulder := Vector3(side * 0.17, 0.42, -0.05)
+		var hand := h + Vector3(side * 0.13, 0, 0)
+		limb(g, shoulder, hand, 0.045, fur)
+		sphere(g, 0.05, hand, dark)
+		# Pattes arrière, repliées sous le volant
+		limb(g, Vector3(side * 0.12, 0.1, 0.0), Vector3(side * 0.13, 0.14, -0.38), 0.06, fur)
+	# La tête (dans un pivot, pour qu'elle puisse tourner)
+	var head := group(g, Vector3(0, 0.72, -0.02))
+	sphere(head, 0.13, Vector3(0, 0.04, -0.02), fur, Vector3(0.85, 0.9, 1.1))
+	sphere(head, 0.08, Vector3(0, -0.01, -0.15), light_fur, Vector3(0.85, 0.75, 1.2))
+	sphere(head, 0.035, Vector3(0, 0.0, -0.245), dark)
+	for side in [-1, 1]:
+		sphere(head, 0.026, Vector3(side * 0.07, 0.07, -0.115), dark)
+		sphere(head, 0.009, Vector3(side * 0.078, 0.082, -0.137), mat(Color.WHITE, 0.2))
+		var ear := sphere(head, 0.05, Vector3(side * 0.12, 0.1, 0.02), fur, Vector3(0.5, 1.2, 0.3))
+		ear.rotation_degrees.z = -side * 50
+		# Bois : une tige principale et deux branches
+		var base := Vector3(side * 0.06, 0.13, 0.01)
+		var top := Vector3(side * 0.16, 0.26, 0.05)  # sous le toit de la voiture !
+		limb(head, base, top, 0.016, antler)
+		limb(head, base.lerp(top, 0.45), Vector3(side * 0.07, 0.23, -0.04), 0.012, antler)
+		limb(head, base.lerp(top, 0.7), Vector3(side * 0.22, 0.23, -0.03), 0.012, antler)
+	return {"node": g, "head": head}
+
+
+## Une petite voiture rouge (vue de l'intérieur par le passager), conduite par un renne.
+## L'origine est au sol, au centre ; elle avance vers -Z.
+## Renvoie {"node", "wheels", "eye", "head"} : eye = place des yeux du passager.
+static func car(parent: Node3D, pos: Vector3) -> Dictionary:
+	var g := group(parent, pos)
+	var paint := mat(Color(0.7, 0.07, 0.09), 0.25, 0.3)
+	var chrome := mat(Color(0.82, 0.82, 0.86), 0.2, 0.9)
+	var inside := mat(Color(0.13, 0.11, 0.1), 0.8)
+	var leather := mat(Color(0.36, 0.2, 0.12), 0.7)
+	var tire := mat(Color(0.05, 0.05, 0.05), 0.9)
+	# Carrosserie
+	box(g, Vector3(1.64, 0.5, 4.2), Vector3(0, 0.55, 0), paint)
+	box(g, Vector3(1.6, 0.18, 1.3), Vector3(0, 0.89, -1.45), paint)  # capot
+	box(g, Vector3(1.6, 0.2, 0.6), Vector3(0, 0.9, 1.8), paint)      # coffre
+	for side in [-1, 1]:
+		box(g, Vector3(0.06, 0.32, 2.3), Vector3(side * 0.79, 0.96, 0.35), paint)  # portières
+		box(g, Vector3(0.07, 0.742, 0.07), Vector3(side * 0.77, 1.4225, -0.65), paint, Vector3(32.6, 0, 0))
+		box(g, Vector3(0.07, 0.62, 0.08), Vector3(side * 0.77, 1.425, 0.45), paint)
+		box(g, Vector3(0.07, 0.686, 0.07), Vector3(side * 0.77, 1.4275, 1.3475), paint, Vector3(-26.4, 0, 0))
+		box(g, Vector3(0.02, 0.6, 1.75), Vector3(side * 0.785, 1.43, 0.35), glass())
+	box(g, Vector3(1.6, 0.05, 1.65), Vector3(0, 1.76, 0.37), paint)  # toit
+	box(g, Vector3(1.5, 0.06, 1.4), Vector3(0, 1.81, 0.4), mat(SNOW, 1.0))  # neige sur le toit
+	box(g, Vector3(1.5, 0.742, 0.02), Vector3(0, 1.4225, -0.65), glass(), Vector3(32.6, 0, 0))  # pare-brise
+	box(g, Vector3(1.5, 0.686, 0.02), Vector3(0, 1.4275, 1.3475), glass(), Vector3(-26.4, 0, 0))
+	# Pare-chocs, calandre, phares
+	for z in [-2.13, 2.13]:
+		box(g, Vector3(1.7, 0.12, 0.1), Vector3(0, 0.38, z), chrome)
+	box(g, Vector3(0.8, 0.2, 0.02), Vector3(0, 0.6, -2.115), mat(Color(0.1, 0.1, 0.1), 0.5, 0.5))
+	for side in [-1, 1]:
+		sphere(g, 0.09, Vector3(side * 0.6, 0.66, -2.1), glow(Color(1, 0.95, 0.8), 3.0), Vector3(1, 1, 0.5))
+		box(g, Vector3(0.25, 0.1, 0.03), Vector3(side * 0.6, 0.66, 2.12), glow(Color(1, 0.1, 0.05), 2.0))
+		var beam := SpotLight3D.new()
+		beam.light_color = Color(1, 0.95, 0.8)
+		beam.light_energy = 2.0
+		beam.spot_range = 22.0
+		beam.spot_angle = 24.0
+		beam.position = Vector3(side * 0.6, 0.66, -2.2)
+		g.add_child(beam)
+	# Intérieur : plancher, tableau de bord, sièges, volant, rétroviseur
+	box(g, Vector3(1.5, 0.02, 2.2), Vector3(0, 0.815, 0.35), inside)
+	box(g, Vector3(1.5, 0.25, 0.4), Vector3(0, 0.985, -0.7), inside)
+	for x in [-0.38, 0.38]:
+		box(g, Vector3(0.5, 0.12, 0.55), Vector3(x, 0.88, 0.15), leather)
+		box(g, Vector3(0.5, 0.65, 0.12), Vector3(x, 1.25, 0.47), leather, Vector3(10, 0, 0))
+		box(g, Vector3(0.3, 0.16, 0.1), Vector3(x, 1.64, 0.55), leather)
+	box(g, Vector3(1.4, 0.12, 0.5), Vector3(0, 0.88, 1.15), leather)
+	box(g, Vector3(1.4, 0.55, 0.12), Vector3(0, 1.2, 1.42), leather, Vector3(10, 0, 0))
+	gift(g, Vector3(0.3, 0.94, 1.1), Vector3(0.32, 0.26, 0.3), GIFT_COLORS[1], GOLD, 20)
+	limb(g, Vector3(-0.38, 1.0, -0.75), Vector3(-0.38, 1.18, -0.45), 0.025, chrome)
+	torus(g, 0.13, 0.16, Vector3(-0.38, 1.19, -0.43), inside, Vector3(59, 0, 0))
+	box(g, Vector3(0.25, 0.07, 0.03), Vector3(0, 1.66, -0.47), inside)
+	limb(g, Vector3(0, 1.62, -0.47), Vector3(0, 1.52, -0.47), 0.003, mat(Color.WHITE))
+	cone(g, 0.035, 0.09, Vector3(0, 1.48, -0.47), mat(PINE, 0.9))  # petit sapin parfumé
+	# Roues (dans des pivots pour pouvoir les faire tourner)
+	var wheels: Array[Node3D] = []
+	for x in [-0.84, 0.84]:
+		for z in [-1.35, 1.35]:
+			var w := group(g, Vector3(x, 0.34, z))
+			cylinder(w, 0.34, 0.34, 0.22, Vector3.ZERO, tire, Vector3(0, 0, 90), 20)
+			cylinder(w, 0.16, 0.16, 0.24, Vector3.ZERO, chrome, Vector3(0, 0, 90), 6)
+			wheels.append(w)
+	# Le conducteur : un renne, les pattes sur le volant
+	var driver := reindeer_driver(g, Vector3(-0.38, 0.94, 0.12), Vector3(0, 0.25, -0.55))
+	var eye := group(g, Vector3(0.38, 1.45, 0.2))
+	solid_box(g, Vector3(1.7, 1.8, 4.3), Vector3(0, 0.9, 0))
+	# La neige ne tombe pas dans la voiture
+	var shelter := GPUParticlesCollisionBox3D.new()
+	shelter.size = Vector3(1.8, 1.9, 4.4)
+	shelter.position = Vector3(0, 0.95, 0)
+	g.add_child(shelter)
+	return {"node": g, "wheels": wheels, "eye": eye, "head": driver["head"]}

@@ -277,6 +277,89 @@ def make_music_box():
     write_wav("music_box", normalize(buf, 0.6), loop=True)
 
 
+# --- Arrivée à l'usine : voiture, portail, clavier à code ---------------------
+
+def make_engine():
+    d = 4.0  # 40 Hz et 0.5 Hz font un nombre entier de cycles en 4 s : boucle parfaite
+    t = times(d)
+    f0 = 40.0
+    x = np.zeros_like(t)
+    for k, amp in enumerate([1.0, 0.7, 0.5, 0.35, 0.25, 0.15], start=1):
+        x += amp * np.sin(2 * np.pi * f0 * k * t + k)
+    x = np.tanh(x * 0.8)
+    x += band(noise(d), lo=60, hi=500) * 1.2
+    x *= 0.85 + 0.15 * np.sin(2 * np.pi * 0.5 * t)
+    write_wav("engine", normalize(x, 0.6), loop=True)
+
+
+def make_door():
+    d = 0.5
+    t = times(d)
+    f = 90 * np.exp(-t / 0.05) + 55
+    thud = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t / 0.09)
+    latch = band(noise(d), lo=1500, hi=6000) * np.exp(-np.maximum(t - 0.02, 0) / 0.01) * (t > 0.02) * 0.5
+    write_wav("door", normalize(thud + latch, 0.9))
+
+
+def make_gate():
+    d = 3.2
+    n = int(d * SR)
+    t = times(d)
+    x = np.zeros(n)
+    # Grincement : des petits « accrocs » métalliques de plus en plus espacés
+    pos = 0.0
+    while pos < 2.4:
+        rate = 35 + 25 * np.sin(pos * 2.3) + rng.uniform(-5, 5)
+        grain = band(noise(0.02), lo=500, hi=2600) * np.exp(-times(0.02) / 0.004)
+        add(x, grain * (0.6 + 0.4 * np.sin(pos * 1.7)), pos * SR)
+        pos += 1.0 / rate
+    x = band(x, lo=400, hi=3000)
+    x *= np.minimum(1.0, t / 0.2) * np.clip((2.5 - t) / 0.3, 0, 1)
+    # Le battant arrive en butée : « clang »
+    clang = np.zeros(n)
+    hit = bell(180, 1.2, tau=0.5, partials=((1, 1.0, 1.0), (2.4, 0.6, 0.5), (4.1, 0.4, 0.3), (6.3, 0.2, 0.2)))
+    add(clang, hit, 2.45 * SR)
+    write_wav("gate", normalize(normalize(x, 0.6) + clang * 0.5, 0.8))
+
+
+def make_beep():
+    t = times(0.09)
+    x = np.sin(2 * np.pi * 1250 * t) * np.minimum(1.0, t / 0.004) * np.clip((0.09 - t) / 0.02, 0, 1)
+    write_wav("beep", normalize(x, 0.45))
+
+
+def make_error():
+    d = 0.5
+    t = times(d)
+    square = np.sign(np.sin(2 * np.pi * 140 * t))
+    gate = ((t % 0.25) < 0.18).astype(float)
+    x = band(square, hi=2500) * gate
+    write_wav("error", normalize(x, 0.5))
+
+
+def make_unlock():
+    out = np.zeros(int(0.9 * SR))
+    for i, note in enumerate([79, 84]):
+        t = times(0.12)
+        beep = np.sin(2 * np.pi * midi(note) * t) * np.clip((0.12 - t) / 0.03, 0, 1)
+        add(out, beep * 0.6, i * 0.13 * SR)
+    t = times(0.4)
+    f = 120 * np.exp(-t / 0.05) + 70
+    clunk = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t / 0.07)
+    clunk += band(noise(0.4), lo=1000, hi=5000) * np.exp(-t / 0.015) * 0.6
+    add(out, clunk, 0.32 * SR)
+    write_wav("unlock", normalize(out, 0.8))
+
+
+def make_mat():
+    d = 0.8
+    t = times(d)
+    swish = band(noise(d), lo=250, hi=2500)
+    env = np.sin(np.pi * np.clip(t / 0.65, 0, 1)) ** 1.5
+    grit = band(noise(d), lo=2500, hi=7000) * (rng.uniform(0, 1, len(t)) > 0.985) * 2.0
+    write_wav("mat", normalize((swish + grit) * env, 0.6))
+
+
 if __name__ == "__main__":
     print("Génération des sons dans", os.path.normpath(OUT))
     make_click()
@@ -292,3 +375,10 @@ if __name__ == "__main__":
     make_fire()
     make_wind()
     make_music_box()
+    make_engine()
+    make_door()
+    make_gate()
+    make_beep()
+    make_error()
+    make_unlock()
+    make_mat()

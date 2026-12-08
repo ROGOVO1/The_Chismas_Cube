@@ -13,6 +13,20 @@ mais l'atelier devient de plus en plus inquiétant.
 3. Appuie sur **F5** : le menu d'accueil s'ouvre (**Commencer**, **Paramètres**, **Quitter**).
 4. **Commencer** lance la cinématique d'introduction (**Entrée** pour la passer), puis le jeu.
 
+## L'arrivée à l'usine
+
+La toute première fois, tu arrives **en voiture** : un renne conduit, toi tu es à la place
+du passager (la souris permet de regarder autour de toi, **Entrée** pour passer). La voiture
+traverse la forêt et s'arrête devant le **portail** de l'usine.
+
+Le portail est fermé par un **code à 4 chiffres** (différent à chaque partie). Le renne
+te donne un indice... Regarde le tapis « BIENVENUE » devant le portail et appuie sur **E**
+pour le pousser. Ensuite, **E** devant le boîtier du pilier de droite pour taper le code
+(à la souris ou avec les chiffres du clavier, **Entrée** pour valider).
+
+Une fois le portail ouvert, c'est enregistré : les parties suivantes commencent dans
+l'atelier. « Effacer la sauvegarde » fait revivre l'arrivée.
+
 Dans **Paramètres** : volume, musique, luminosité, sensibilité de la souris, plein écran et
 effacement de la sauvegarde.
 
@@ -30,7 +44,7 @@ l'éditeur : c'est une limite de Godot. Pour l'essayer, désactive l'option « I
 | Regarder autour | Souris |
 | Courir | Maj |
 | Sauter | Espace |
-| Résoudre le cube (près du socle) | E |
+| Utiliser (résoudre le cube, pousser le tapis, taper le code) | E |
 | Pause (reprendre, paramètres, menu) | Échap |
 | Plein écran | F11 |
 
@@ -63,6 +77,8 @@ de plus en plus étrange.
   sapin décoré, établis, étagères pleines de cadeaux, guirlande lumineuse.
 - **Dehors** : il neige ! Forêt de sapins enneigés, bonshommes de neige, traîneau,
   lampadaires, boîte aux lettres du Père Noël.
+- **La cour** : une clôture en bois tout autour, un portail en fer forgé avec un clavier
+  à code, et la route qui arrive de la forêt.
 
 ## Sons
 
@@ -75,7 +91,8 @@ python3 tools/generate_sounds.py
 
 Musique de boîte à musique (« Jingle Bells », domaine public), pas sur le bois et dans la
 neige, feu de cheminée, vent dehors, clic du cube, carillon de victoire, grelots de l'envoi,
-machine à écrire et grondements de la cinématique.
+machine à écrire et grondements de la cinématique, moteur de la voiture, portière,
+grincement du portail, bips du clavier à code et tapis qui glisse.
 
 ## Structure
 
@@ -88,10 +105,13 @@ scripts/menu.gd         Menu d'accueil : cube qui flotte, neige, boutons
 scripts/intro.gd        La cinématique (dessinée en code)
 scripts/sound.gd        Les sons et la musique (autoload)
 scripts/main.gd         Le jeu : modes marche / résolution, interface, menu pause
+scripts/arrival.gd      L'arrivée en voiture (conduite par un renne)
+scripts/gate.gd         La clôture, le portail, le clavier à code et le tapis
+scripts/keypad_ui.gd    Le clavier à code (à l'écran)
 scripts/player.gd       Le lutin (déplacement à la première personne)
 scripts/workshop.gd     L'atelier (murs, fenêtres, toit, meubles...)
 scripts/outside.gd      L'extérieur (neige, forêt, décors)
-scripts/props.gd        Les modèles 3D (cadeaux, sapins, bonhomme de neige...)
+scripts/props.gd        Les modèles 3D (cadeaux, sapins, voiture, renne...)
 scripts/settings.gd     Paramètres du joueur (autoload)
 scripts/settings_panel.gd  Panneau « Paramètres » (menu et pause)
 scripts/ui_style.gd     Style commun des boutons et panneaux

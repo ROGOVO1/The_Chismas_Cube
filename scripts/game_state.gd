@@ -32,6 +32,10 @@ const LETTERS := [
 var money: int = 0
 var unlocked_sizes: Array = [2]
 var deliveries: int = 0
+## La première arrivée en voiture a eu lieu
+var arrived := false
+## Le portail de l'usine a été ouvert avec le code
+var gate_open := false
 
 
 func _ready() -> void:
@@ -74,6 +78,17 @@ func deliver(size: int) -> String:
 	return letter
 
 
+func mark_arrived() -> void:
+	arrived = true
+	save_game()
+
+
+func mark_gate_open() -> void:
+	arrived = true
+	gate_open = true
+	save_game()
+
+
 ## De 0 (tout va bien) à 1 (cauchemar). Monte avec les livraisons.
 func dread() -> float:
 	return clampf(float(deliveries) / float(LETTERS.size()), 0.0, 1.0)
@@ -84,6 +99,8 @@ func save_game() -> void:
 	cfg.set_value("game", "money", money)
 	cfg.set_value("game", "unlocked_sizes", unlocked_sizes)
 	cfg.set_value("game", "deliveries", deliveries)
+	cfg.set_value("game", "arrived", arrived)
+	cfg.set_value("game", "gate_open", gate_open)
 	cfg.save(SAVE_PATH)
 
 
@@ -101,6 +118,8 @@ func load_game() -> void:
 			if (v is int or v is float) and int(v) in CUBES and int(v) not in sizes:
 				sizes.append(int(v))
 	unlocked_sizes = sizes
+	gate_open = cfg.get_value("game", "gate_open", false) == true
+	arrived = gate_open or cfg.get_value("game", "arrived", false) == true
 
 
 func _read_int(cfg: ConfigFile, key: String) -> int:
@@ -112,6 +131,8 @@ func reset_save() -> void:
 	money = 0
 	unlocked_sizes = [2]
 	deliveries = 0
+	arrived = false
+	gate_open = false
 	save_game()
 	money_changed.emit(money)
 	sizes_changed.emit()
