@@ -17,11 +17,14 @@ mais l'atelier devient de plus en plus inquiétant.
 
 La toute première fois, tu arrives **en voiture** : un renne conduit, toi tu es à la place
 du passager (la souris permet de regarder autour de toi, **Entrée** pour passer). La voiture
-traverse la forêt et s'arrête devant le **portail** de l'usine.
+traverse la forêt et s'arrête devant le **portail** de l'usine. Appuie sur **E** pour
+**sortir de la voiture**... et regarde le renne repartir comme dans un dessin animé
+(klaxon, roues qui patinent, boing ! et zoum vers le ciel).
 
 Le portail est fermé par un **code à 4 chiffres** (différent à chaque partie). Le renne
-te donne un indice... Regarde le tapis « BIENVENUE » devant le portail et appuie sur **E**
-pour le pousser. Ensuite, **E** devant le boîtier du pilier de droite pour taper le code
+te donne un indice... **Regarde** le tapis « BIENVENUE » devant le portail (« E : pousser
+le tapis » ne s'affiche que quand tu vises le tapis) et appuie sur **E** pour le pousser.
+Ensuite, vise le boîtier du pilier de droite et appuie sur **E** pour taper le code
 (à la souris ou avec les chiffres du clavier, **Entrée** pour valider).
 
 Une fois le portail ouvert, c'est enregistré : les parties suivantes commencent dans
@@ -44,7 +47,8 @@ l'éditeur : c'est une limite de Godot. Pour l'essayer, désactive l'option « I
 | Regarder autour | Souris |
 | Courir | Maj |
 | Sauter | Espace |
-| Utiliser (résoudre le cube, pousser le tapis, taper le code) | E |
+| Utiliser ce que tu vises (résoudre le cube, pousser le tapis, taper le code) | E |
+| Sortir de la voiture (à l'arrivée) | E |
 | Pause (reprendre, paramètres, menu) | Échap |
 | Plein écran | F11 |
 
@@ -74,11 +78,16 @@ de plus en plus étrange.
 ## Le monde
 
 - **L'atelier** : une cabane en bois avec fenêtres, toit enneigé, cheminée avec du feu,
-  sapin décoré, établis, étagères pleines de cadeaux, guirlande lumineuse.
+  sapin décoré, établis, étagères pleines de cadeaux, guirlande lumineuse, une horloge
+  arrêtée à minuit moins une et l'affiche de « l'employé du mois »...
 - **Dehors** : il neige ! Forêt de sapins enneigés, bonshommes de neige, traîneau,
-  lampadaires, boîte aux lettres du Père Noël.
-- **La cour** : une clôture en bois tout autour, un portail en fer forgé avec un clavier
-  à code, et la route qui arrive de la forêt.
+  lampadaires, boîte aux lettres du Père Noël, un étang gelé (avec un trou dans la glace),
+  et des traces de pas qui partent de la route... jusqu'à un bonnet de lutin abandonné.
+- **La route** : talus de neige, jalons rouges et blancs, panneaux « USINE DU PÈRE NOËL »
+  et « attention rennes ».
+- **La cour** : une clôture en bois avec une guirlande lumineuse, un portail en fer forgé
+  avec un clavier à code, une caméra de surveillance qui te suit des yeux, et la cabane
+  du gardien (il y a quelqu'un à la fenêtre... quand on la regarde de loin).
 
 ## Sons
 
@@ -92,7 +101,8 @@ python3 tools/generate_sounds.py
 Musique de boîte à musique (« Jingle Bells », domaine public), pas sur le bois et dans la
 neige, feu de cheminée, vent dehors, clic du cube, carillon de victoire, grelots de l'envoi,
 machine à écrire et grondements de la cinématique, moteur de la voiture, portière,
-grincement du portail, bips du clavier à code et tapis qui glisse.
+grincement du portail, bips du clavier à code, tapis qui glisse, et le départ du renne
+(klaxon, boing, zoum et petite étoile qui scintille).
 
 ## Structure
 
@@ -105,8 +115,8 @@ scripts/menu.gd         Menu d'accueil : cube qui flotte, neige, boutons
 scripts/intro.gd        La cinématique (dessinée en code)
 scripts/sound.gd        Les sons et la musique (autoload)
 scripts/main.gd         Le jeu : modes marche / résolution, interface, menu pause
-scripts/arrival.gd      L'arrivée en voiture (conduite par un renne)
-scripts/gate.gd         La clôture, le portail, le clavier à code et le tapis
+scripts/arrival.gd      L'arrivée en voiture (conduite par un renne) et son départ
+scripts/gate.gd         La clôture, le portail, le clavier à code, le tapis, la cabane
 scripts/keypad_ui.gd    Le clavier à code (à l'écran)
 scripts/player.gd       Le lutin (déplacement à la première personne)
 scripts/workshop.gd     L'atelier (murs, fenêtres, toit, meubles...)

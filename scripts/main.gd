@@ -90,6 +90,7 @@ func _ready() -> void:
 	player.position = PLAYER_START if GameState.gate_open else Gate.ARRIVAL_SPOT
 	add_child(player)
 	outside.follow_target = player
+	gate.watch_target = player.camera  # la caméra de surveillance suit le lutin
 
 	solve_camera = Camera3D.new()
 	solve_camera.fov = 50.0
@@ -128,18 +129,28 @@ func _start_arrival() -> void:
 	add_child(arrival)
 	arrival.watch_target = player.camera
 	arrival.finished.connect(_on_arrival_finished)
+	arrival.gone.connect(_on_arrival_gone)
 	outside.follow_target = arrival.car  # la neige tombe autour de la voiture
+	gate.watch_target = arrival.camera   # la caméra de surveillance suit la voiture
 	_set_mode(Mode.CUTSCENE, false)
 	arrival.start()
 
 
+## Le lutin est descendu : il est debout à côté de la voiture, tourné vers elle
+## (pour voir le renne repartir).
 func _on_arrival_finished() -> void:
 	GameState.mark_arrived()
 	outside.follow_target = player
+	gate.watch_target = player.camera
 	player.position = Gate.ARRIVAL_SPOT
-	player.rotation.y = 0.0  # face au portail
+	player.rotation.y = deg_to_rad(95.0)
 	_hint_time = 14.0
 	_set_mode(Mode.WALK, false)
+
+
+## La voiture a disparu dans le ciel : on est seul devant le portail.
+func _on_arrival_gone() -> void:
+	arrival = null
 	_show_message("Le portail est fermé. Il faut le code...")
 
 
@@ -335,19 +346,17 @@ func _update_controls() -> void:
 func _find_interaction() -> Dictionary:
 	if _can_use_station():
 		return {"text": "résoudre le cube %dx%d" % [current_size, current_size], "do": _set_mode.bind(Mode.SOLVE)}
-	return gate.interaction(player.camera)
+	return gate.interaction(player)
 
 
-## Le lutin est-il assez près du socle, et le regarde-t-il ?
+## Le lutin est-il assez près du socle, et vise-t-il le cube (ou juste à côté) ?
 func _can_use_station() -> bool:
 	if delivering:
 		return false
-	var eye := player.camera.global_position
-	var to_cube := cube_home - eye
+	var to_cube := cube_home - player.camera.global_position
 	if Vector2(to_cube.x, to_cube.z).length() > USE_DISTANCE:
 		return false
-	var forward := -player.camera.global_transform.basis.z
-	return forward.dot(to_cube.normalized()) > 0.6
+	return player.aims_at_point(cube_home, _cube_width() * 0.75 + 0.25, USE_DISTANCE + 1.0)
 
 
 # --- Boucle -----------------------------------------------------------------
@@ -688,7 +697,7 @@ func _build_pause_menu() -> void:
 
 func _set_paused(value: bool) -> void:
 	paused = value
-	if arrival:
+	if is_instance_valid(arrival):
 		arrival.set_paused(value)
 	pause_root.visible = value
 	pause_box.visible = true

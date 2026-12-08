@@ -360,6 +360,51 @@ def make_mat():
     write_wav("mat", normalize((swish + grit) * env, 0.6))
 
 
+# --- Le départ du renne (façon dessin animé) ----------------------------------
+
+def make_honk():
+    """Bip ! Un petit klaxon à deux notes, un peu nasillard."""
+    d = 0.24
+    t = times(d)
+    x = np.zeros_like(t)
+    for f0 in (415.0, 523.0):
+        for k in (1, 3, 5, 7):
+            x += np.sin(2 * np.pi * f0 * k * t) / k
+    env = np.minimum(1.0, t / 0.01) * np.clip((d - t) / 0.04, 0, 1)
+    write_wav("honk", normalize(np.tanh(x * 1.5) * env, 0.6))
+
+
+def make_boing():
+    """Boing ! Un ressort qui monte en tremblant."""
+    d = 0.7
+    t = times(d)
+    f = 140 + 360 * (1 - np.exp(-t / 0.12)) + 45 * np.sin(2 * np.pi * 14 * t) * np.exp(-t / 0.35)
+    phase = 2 * np.pi * np.cumsum(f) / SR
+    x = np.sin(phase) + 0.3 * np.sin(2 * phase)
+    env = np.minimum(1.0, t / 0.005) * np.exp(-t / 0.28)
+    write_wav("boing", normalize(x * env, 0.7))
+
+
+def make_zoom():
+    """Zoum ! Un sifflement qui monte, avec un souffle d'air."""
+    d = 1.4
+    t = times(d)
+    f = 260 * (2200 / 260) ** (t / d)
+    phase = 2 * np.pi * np.cumsum(f) / SR
+    whistle = 0.5 * np.sin(phase) + 0.15 * np.sin(2 * phase)
+    air = band(noise(d), lo=600, hi=5000) * 0.6 * (t / d)
+    env = np.minimum(1.0, t / 0.05) * np.clip((d - t) / 0.5, 0, 1)
+    write_wav("zoom", normalize((whistle + air) * env, 0.6))
+
+
+def make_twinkle():
+    """Ting ! Quatre petites clochettes qui montent : l'étoile qui scintille."""
+    buf = np.zeros(int(1.2 * SR))
+    for i, note in enumerate((84, 88, 91, 96)):
+        add(buf, bell(midi(note), 0.9, tau=0.35, partials=((1, 1.0, 1.0), (2.76, 0.3, 0.3))), i * 0.07 * SR)
+    write_wav("twinkle", normalize(buf, 0.5))
+
+
 if __name__ == "__main__":
     print("Génération des sons dans", os.path.normpath(OUT))
     make_click()
@@ -382,3 +427,8 @@ if __name__ == "__main__":
     make_error()
     make_unlock()
     make_mat()
+    # (à la fin : les sons d'avant restent identiques)
+    make_honk()
+    make_boing()
+    make_zoom()
+    make_twinkle()

@@ -35,6 +35,8 @@ func _ready() -> void:
 	_build_interior()
 	_build_garland()
 	_build_exterior_details()
+	_build_clock()
+	_build_poster()
 
 
 # --- Murs, sol, toit ----------------------------------------------------------
@@ -62,9 +64,15 @@ func _build_shell() -> void:
 	# Mur droit (x = +8) : 2 fenêtres. Ici u = -z.
 	_wall(Vector3(hx, 0, 0), DEPTH - WALL, 90.0, [win.call(5.0), win.call(-3.0)])
 
-	# Poutres au plafond
+	# Poutres au plafond. Celle qui croise le conduit de la cheminée s'arrête contre lui
+	# (avant, elle le traversait).
+	var chimney_front := -WIDTH / 2.0 + WALL / 2.0 + 0.9  # devant du conduit : x = -6.95
 	for z in [-7.5, -2.5, 2.5, 7.5]:
-		Props.box(self, Vector3(WIDTH, 0.22, 0.25), Vector3(0, HEIGHT - 0.11, z), Props.mat(Props.WOOD_DARK))
+		var x0 := -WIDTH / 2.0
+		if absf(z - FIREPLACE_MOUTH.z) < 0.8 + 0.125:
+			x0 = chimney_front - 0.03
+		Props.box(self, Vector3(WIDTH / 2.0 - x0, 0.22, 0.25), Vector3((WIDTH / 2.0 + x0) / 2.0, HEIGHT - 0.11, z),
+			Props.mat(Props.WOOD_DARK))
 
 
 func _wall(pos: Vector3, length: float, rot_y: float, openings: Array) -> void:
@@ -160,7 +168,8 @@ func _build_interior() -> void:
 
 	# Sapin de Noël dans le coin, avec des cadeaux
 	Props.christmas_tree(self, Vector3(-5.8, 0, -7.8), 3.2)
-	Props.gift_pile(self, Vector3(-5.6, 0, -7.0), 6, rng, 0.9)
+	# (à côté du sapin, pas dans ses branches)
+	Props.gift_pile(self, Vector3(-4.3, 0, -6.6), 6, rng, 0.6, Vector3(-5.8, 0, -7.8), 1.25)
 
 	# Cheminée contre le mur gauche, ouverte vers l'intérieur (+X)
 	var fire := Props.fireplace(self, Vector3(-WIDTH / 2 + WALL / 2 + 0.5, 0, FIREPLACE_MOUTH.z), 90.0, HEIGHT)
@@ -168,7 +177,7 @@ func _build_interior() -> void:
 	_flames = fire["flames"]
 	# Sac de cadeaux près du feu
 	Props.sphere(self, 0.45, Vector3(-6.8, 0.4, -0.4), Props.mat(Color(0.45, 0.3, 0.18), 1.0), Vector3(1, 0.9, 1))
-	Props.gift_pile(self, Vector3(-6.4, 0, 0.9), 4, rng, 0.4)
+	Props.gift_pile(self, Vector3(-6.4, 0, 0.9), 4, rng, 0.4, Vector3(-6.8, 0, -0.4), 0.45)
 
 	# Établis contre le mur droit, avec tabourets
 	Props.workbench(self, Vector3(7.4, 0, -1.0), -90.0)
@@ -183,11 +192,11 @@ func _build_interior() -> void:
 
 	# Caisses dans le coin avant gauche
 	Props.crate(self, Vector3(-6.9, 0, 8.9), 0.9, 10)
-	Props.crate(self, Vector3(-6.95, 0.9, 8.9), 0.6, -15)
-	Props.crate(self, Vector3(-5.9, 0, 9.1), 0.7, 30)
+	Props.crate(self, Vector3(-6.95, 0.916, 8.9), 0.6, -15)  # posée sur le cerclage du dessus
+	Props.crate(self, Vector3(-5.7, 0, 9.1), 0.7, 30)
 
 	# Couronne au-dessus de la porte et enseigne au fond
-	Props.wreath(self, Vector3(0, 3.05, DEPTH / 2 - WALL / 2 - 0.06), Vector3.FORWARD)
+	Props.wreath(self, Vector3(0, 3.0, DEPTH / 2 - WALL / 2), Vector3.FORWARD, 0.9)
 	var board := Label3D.new()
 	board.text = "Atelier du Père Noël"
 	board.font_size = 96
@@ -237,10 +246,66 @@ func _build_exterior_details() -> void:
 	Props.box(self, Vector3(1.4, 0.03, 0.7), Vector3(0, 0.035, hz + 0.45), Props.mat(Color(0.5, 0.1, 0.1), 1.0))
 	Props.candy_cane(self, Vector3(-1.2, 0, hz + 0.4), 1.3)
 	Props.candy_cane(self, Vector3(1.2, 0, hz + 0.4), 1.3)
-	Props.wreath(self, Vector3(0, 3.1, hz + 0.06), Vector3.BACK)
+	Props.wreath(self, Vector3(0, 3.0, hz), Vector3.BACK, 0.9)
 	# Porte ouverte, plaquée contre le mur intérieur
 	Props.box(self, Vector3(0.08, 2.35, 1.55), Vector3(0.95, 1.18, DEPTH / 2 - WALL / 2 - 0.8), Props.mat(Color(0.55, 0.12, 0.1), 0.7))
 	Props.solid_box(self, Vector3(0.08, 2.35, 1.55), Vector3(0.95, 1.18, DEPTH / 2 - WALL / 2 - 0.8))
+
+
+# --- Petits détails -------------------------------------------------------------
+
+## Une horloge sur le mur de droite... arrêtée à minuit moins une.
+func _build_clock() -> void:
+	var g := Props.group(self, Vector3(WIDTH / 2.0 - WALL / 2.0, 2.6, 1.0), -90.0)  # face vers la pièce
+	Props.cylinder(g, 0.3, 0.3, 0.05, Vector3(0, 0, 0.025), Props.mat(Props.WOOD_DARK, 0.6), Vector3(90, 0, 0), 24)
+	Props.cylinder(g, 0.26, 0.26, 0.01, Vector3(0, 0, 0.055), Props.mat(Color(0.95, 0.92, 0.82), 0.7),
+		Vector3(90, 0, 0), 24)
+	var ink := Props.mat(Color(0.08, 0.06, 0.05), 0.6)
+	for i in 12:
+		var a := TAU * i / 12.0
+		var major := i % 3 == 0
+		Props.box(g, Vector3(0.015, 0.05 if major else 0.03, 0.006),
+			Vector3(sin(a), cos(a), 0) * 0.215 + Vector3(0, 0, 0.063), ink, Vector3(0, 0, -rad_to_deg(a)))
+	_clock_hand(g, 0.13, 0.018, -0.5, 0.069, ink)  # les heures : presque minuit
+	_clock_hand(g, 0.2, 0.012, -6.0, 0.075, ink)   # les minutes : 59
+	Props.sphere(g, 0.018, Vector3(0, 0, 0.075), Props.mat(Props.GOLD, 0.3, 0.8))
+
+
+func _clock_hand(g: Node3D, length: float, width: float, angle_deg: float, z: float, material: Material) -> void:
+	var a := deg_to_rad(angle_deg)
+	Props.box(g, Vector3(width, length, 0.006), Vector3(sin(a), cos(a), 0) * length / 2.0 + Vector3(0, 0, z),
+		material, Vector3(0, 0, -angle_deg))
+
+
+## Une affiche « EMPLOYÉ DU MOIS » sur le mur de gauche. La photo est barrée...
+func _build_poster() -> void:
+	var g := Props.group(self, Vector3(-WIDTH / 2.0 + WALL / 2.0, 1.9, 7.5), 90.0)  # face vers la pièce
+	Props.box(g, Vector3(0.62, 0.84, 0.006), Vector3(0, 0, 0.004), Props.mat(Color(0.93, 0.88, 0.72), 0.9))
+	Props.box(g, Vector3(0.42, 0.42, 0.004), Vector3(0, 0.02, 0.01), Props.mat(Color(0.35, 0.38, 0.42), 0.8))
+	# Le portrait du lutin (visage + bonnet), tout plat
+	Props.sphere(g, 0.08, Vector3(0, 0.0, 0.016), Props.mat(Color(0.95, 0.78, 0.65), 0.8), Vector3(1, 1, 0.02))
+	var hat := Props.cone(g, 0.09, 0.16, Vector3(0, 0.15, 0.019), Props.mat(Color(0.1, 0.5, 0.2), 0.8))
+	hat.scale.z = 0.02
+	# Une grande croix rouge par-dessus
+	for s in [-1, 1]:
+		Props.box(g, Vector3(0.5, 0.03, 0.003), Vector3(0, 0.02, 0.024), Props.mat(Color(0.75, 0.05, 0.05), 0.7),
+			Vector3(0, 0, s * 45))
+	for corner in [Vector2(-0.27, 0.38), Vector2(0.27, 0.38), Vector2(-0.27, -0.38), Vector2(0.27, -0.38)]:
+		Props.sphere(g, 0.012, Vector3(corner.x, corner.y, 0.008), Props.mat(Props.RED, 0.4))  # punaises
+	g.add_child(_poster_text("EMPLOYÉ DU MOIS", 24, Color(0.2, 0.12, 0.05), Vector3(0, 0.33, 0.009)))
+	g.add_child(_poster_text("Lutin n°41\nDISPARU", 26, Color(0.7, 0.05, 0.05), Vector3(0, -0.3, 0.009)))
+
+
+func _poster_text(text: String, font_size: int, color: Color, pos: Vector3) -> Label3D:
+	var l := Label3D.new()
+	l.text = text
+	l.font_size = font_size
+	l.pixel_size = 0.0025
+	l.outline_size = 0
+	l.modulate = color
+	l.double_sided = false
+	l.position = pos
+	return l
 
 
 # --- Animation ----------------------------------------------------------------

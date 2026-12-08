@@ -12,6 +12,7 @@ const NAMES := [
 	"step_wood_1", "step_wood_2", "step_wood_3",
 	"step_snow_1", "step_snow_2", "step_snow_3",
 	"engine", "door", "gate", "beep", "error", "unlock", "mat",
+	"honk", "boing", "zoom", "twinkle",
 ]
 
 var music: AudioStreamPlayer

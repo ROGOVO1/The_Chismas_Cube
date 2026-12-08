@@ -128,3 +128,32 @@ static func ensure_input_actions() -> void:
 			var by_letter := InputEventKey.new()
 			by_letter.keycode = key
 			InputMap.action_add_event(action, by_letter)
+
+
+# --- Ce que le lutin vise --------------------------------------------------------
+
+## Le regard du lutin passe-t-il à moins de radius de ce point (à moins de max_dist) ?
+## Sert à n'afficher « E : ... » que quand on regarde vraiment l'objet.
+func aims_at_point(point: Vector3, radius: float, max_dist: float) -> bool:
+	var eye := camera.global_position
+	var forward := -camera.global_transform.basis.z
+	var to_point := point - eye
+	var along := to_point.dot(forward)
+	if along <= 0.0 or to_point.length() > max_dist:
+		return false
+	return (to_point - forward * along).length() < radius
+
+
+## Le regard du lutin tombe-t-il sur ce rectangle posé à plat (un tapis) ?
+## center = milieu du dessus, half = demi-largeur (x) et demi-profondeur (z),
+## rot_y_deg = rotation du rectangle, max_dist = distance maximale des yeux.
+func aims_at_ground_rect(center: Vector3, half: Vector2, rot_y_deg: float, max_dist: float) -> bool:
+	var eye := camera.global_position
+	var forward := -camera.global_transform.basis.z
+	if forward.y > -0.05:
+		return false  # il faut regarder vers le bas
+	var t := (center.y - eye.y) / forward.y
+	if t <= 0.0 or t > max_dist:
+		return false
+	var local := (eye + forward * t - center).rotated(Vector3.UP, -deg_to_rad(rot_y_deg))
+	return absf(local.x) <= half.x and absf(local.z) <= half.y
