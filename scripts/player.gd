@@ -38,9 +38,10 @@ func _ready() -> void:
 	head.position.y = EYE_HEIGHT
 	add_child(head)
 	camera = Camera3D.new()
-	camera.fov = 75.0
+	camera.fov = Settings.fov
 	camera.near = 0.05
 	head.add_child(camera)
+	Settings.changed.connect(func(): camera.fov = Settings.fov)  # (the settings panel)
 
 
 func _unhandled_input(event: InputEvent) -> void:

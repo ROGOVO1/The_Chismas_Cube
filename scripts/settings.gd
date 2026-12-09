@@ -16,6 +16,7 @@ var master_volume := 0.8      ## 0..1
 var music_volume := 0.7       ## 0..1
 var brightness := 1.0         ## 0.6..1.6
 var mouse_sensitivity := 1.0  ## 0.3..2.0
+var fov := 75.0               ## 60..110 degrees: the field of view, in first person
 var fullscreen := false
 var quality: int = Quality.HIGH  ## a Quality
 var _applied_quality := -1       ## (the graphics are only set again when it changes)
@@ -107,6 +108,7 @@ func save_settings() -> void:
 	cfg.set_value("settings", "music_volume", music_volume)
 	cfg.set_value("settings", "brightness", brightness)
 	cfg.set_value("settings", "mouse_sensitivity", mouse_sensitivity)
+	cfg.set_value("settings", "fov", fov)
 	cfg.set_value("settings", "fullscreen", fullscreen)
 	cfg.set_value("settings", "quality", quality)
 	cfg.save(SAVE_PATH)
@@ -120,5 +122,7 @@ func load_settings() -> void:
 	music_volume = cfg.get_value("settings", "music_volume", music_volume)
 	brightness = cfg.get_value("settings", "brightness", brightness)
 	mouse_sensitivity = cfg.get_value("settings", "mouse_sensitivity", mouse_sensitivity)
+	var saved_fov: Variant = cfg.get_value("settings", "fov", fov)
+	fov = clampf(float(saved_fov), 60.0, 110.0) if (saved_fov is float or saved_fov is int) else 75.0
 	fullscreen = cfg.get_value("settings", "fullscreen", fullscreen)
 	quality = clampi(cfg.get_value("settings", "quality", quality), Quality.LOW, Quality.HIGH)

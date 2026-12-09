@@ -61,9 +61,10 @@ func _ready() -> void:
 	_look = Node3D.new()
 	(parts["eye"] as Node3D).add_child(_look)
 	camera = Camera3D.new()
-	camera.fov = 70.0
+	camera.fov = Settings.fov
 	camera.near = 0.03
 	_look.add_child(camera)
+	Settings.changed.connect(func(): camera.fov = Settings.fov)  # (the pause menu's settings)
 	_engine = Sound.make_3d("engine", car, Vector3(0, 0.6, -1.6), -6.0, 3.0, 40.0)
 	_build_particles()
 	_build_ui()

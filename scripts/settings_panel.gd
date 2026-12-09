@@ -26,6 +26,7 @@ func _ready() -> void:
 	_add_slider(vbox, "Music", "music_volume", 0.0, 1.0, 0.05, true)
 	_add_slider(vbox, "Brightness", "brightness", 0.6, 1.6, 0.05, true)
 	_add_slider(vbox, "Mouse sensitivity", "mouse_sensitivity", 0.3, 2.0, 0.05, true)
+	_add_slider(vbox, "Field of view", "fov", 60.0, 110.0, 1.0, false, "°")
 	_add_choice(vbox, "Graphics", "quality", ["Low", "Medium", "High"])
 
 	var fs_row := HBoxContainer.new()
@@ -55,7 +56,7 @@ func _ready() -> void:
 
 
 func _add_slider(parent: Control, text: String, key: String, min_v: float, max_v: float,
-		step: float, as_percent: bool) -> void:
+		step: float, as_percent: bool, unit := "") -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	parent.add_child(row)
@@ -75,7 +76,7 @@ func _add_slider(parent: Control, text: String, key: String, min_v: float, max_v
 	value_label.custom_minimum_size.x = 70
 	row.add_child(value_label)
 	var update_text := func(v: float):
-		value_label.text = ("%d %%" % roundi(v * 100.0)) if as_percent else str(v)
+		value_label.text = ("%d %%" % roundi(v * 100.0)) if as_percent else "%d%s" % [roundi(v), unit]
 	update_text.call(slider.value)
 	slider.value_changed.connect(func(v: float):
 		update_text.call(v)

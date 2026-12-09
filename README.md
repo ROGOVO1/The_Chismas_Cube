@@ -39,7 +39,8 @@ confirm).
 Once the gate is open, it is saved: the next games start inside the warehouse. "Erase save"
 plays the arrival again.
 
-In **Settings**: volume, music, brightness, mouse sensitivity, graphics quality (Low,
+In **Settings**: volume, music, brightness, mouse sensitivity, field of view (60° to
+110°, in first person), graphics quality (Low,
 Medium, High), fullscreen, and erasing the save.
 
 Fullscreen (**F11**) does not work while the game runs in the editor's "Game" tab: that is a
