@@ -14,6 +14,7 @@ const NAMES := [
 	"engine", "door", "gate", "beep", "error", "unlock", "mat",
 	"honk", "boing", "zoom", "twinkle",
 	"hum", "conveyor", "hatch", "scrap", "buzz", "order", "vent", "clunk",
+	"hammer", "whisper",
 ]
 
 var music: AudioStreamPlayer

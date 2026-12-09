@@ -16,7 +16,7 @@ const Z := 24.0
 const HALF_OPENING := 1.55               ## Half the width of the gate
 const PILLAR_X := 1.8
 const YARD_MIN := Vector2(-13.0, -15.0)  ## Corners of the yard (x, z)
-const YARD_MAX := Vector2(13.0, Z)
+const YARD_MAX := Vector2(29.0, Z)  ## (wider on the right: the warehouse grew that way)
 ## Where the elf gets out of the car (passenger side, on the right of the parked car).
 const ARRIVAL_SPOT := Vector3(2.3, 0.1, 30.6)
 const MAT_POS := Vector3(0, 0, Z + 1.3)
@@ -263,7 +263,7 @@ func _build_lights() -> void:
 	var k := 0
 	for side in [-1, 1]:
 		var from: float = side * FENCE_GATE_EDGE
-		var to: float = side * YARD_MAX.x
+		var to: float = YARD_MIN.x if side < 0 else YARD_MAX.x
 		var count := maxi(ceili(absf(to - from) / 2.2), 1)
 		for i in count:
 			# Only between two posts (never inside a post)

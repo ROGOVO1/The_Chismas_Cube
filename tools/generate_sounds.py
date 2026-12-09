@@ -547,6 +547,39 @@ def make_clunk():
     write_wav("clunk", normalize(x, 0.8))
 
 
+def make_hammer():
+    """An elf's little hammer taps a cube on a wooden bench."""
+    d = 0.3
+    t = times(d)
+    knock = band(noise(d), lo=900, hi=6000) * np.exp(-t / 0.004)
+    ring = (np.sin(2 * np.pi * 1870.0 * t) + 0.6 * np.sin(2 * np.pi * 2960.0 * t)) * np.exp(-t / 0.035)
+    wood = np.sin(2 * np.pi * 190.0 * t) * np.exp(-t / 0.02)
+    x = (knock + ring * 0.35 + wood * 0.6) * np.minimum(1.0, t / 0.0005) * np.minimum(1.0, (d - t) / 0.05)
+    write_wav("hammer", normalize(x, 0.6))
+
+
+def make_whisper():
+    """An elf whispers something nobody can understand: breathy syllables (each with
+    its own two "vowel" bands and, now and then, a hiss)... played backwards."""
+    d = 2.0
+    x = np.zeros(int(d * SR))
+    pos = 0.15
+    while pos < d - 0.3:
+        length = rng.uniform(0.12, 0.26)
+        st = times(length)
+        f1, f2 = rng.uniform(350, 800), rng.uniform(1000, 2300)
+        breath = band(noise(length), lo=f1 * 0.8, hi=f1 * 1.25) + 0.7 * band(noise(length), lo=f2 * 0.85, hi=f2 * 1.2)
+        syllable = breath * np.sin(np.pi * st / length) ** 1.5
+        if rng.uniform() < 0.35:
+            syllable += band(noise(length), lo=4000, hi=9000) * 0.8 * np.exp(-st / 0.05)
+        add(x, syllable * rng.uniform(0.6, 1.0), pos * SR)
+        pos += length + rng.uniform(0.02, 0.12)
+    x = band(x, hi=8000)[::-1]
+    t = times(d)
+    x *= np.minimum(1.0, t / 0.05) * np.minimum(1.0, (d - t) / 0.1)
+    write_wav("whisper", normalize(x, 0.6))
+
+
 if __name__ == "__main__":
     print("Making the sounds in", os.path.normpath(OUT))
     make_click()
@@ -583,3 +616,5 @@ if __name__ == "__main__":
     make_order()
     make_vent()
     make_clunk()
+    make_hammer()
+    make_whisper()

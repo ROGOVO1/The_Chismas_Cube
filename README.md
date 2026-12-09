@@ -39,7 +39,8 @@ Godot limitation. To try it, turn off the tab's *Embed Game* option, or export t
 ## The warehouse
 
 A huge, dark steel shed, lit by a few hanging lamps (some flicker, some are dead). Big
-exhaust fans drone in the walls.
+exhaust fans drone in the walls. The cube station is on the left; beyond the racks, the
+other half belongs to the **elves**.
 
 1. **Order** a cube at the **order terminal** (the old green computer next to the station):
    pick a size, with the mouse or the keys **2** to **5**. A size that is still locked is
@@ -56,6 +57,22 @@ exhaust fans drone in the walls.
 Ordering a new cube while one is still waiting on the station throws that one into the
 **scrap bin**.
 
+## The elves
+
+Seven elves work on their side of the warehouse, with a very simple mind. Each one picks
+a free place for its next job, walks there along the aisles (waiting a moment when
+another elf is in the way), does the job for a while, then picks again:
+
+- **work** at a workbench, hammering at broken cubes;
+- **fetch a present** from a pallet and put it away on the rack by the right wall;
+- **rest**, standing in front of the bunk beds, head down (they never lie down);
+- **warm their hands** at the fire in the drum, on the cube side.
+
+Come close and they stop whatever they are doing... and stare at you. Stand in an elf's
+way and it waits. Look at one and press **E** to talk to it: it will answer, more or less.
+The more Santa's letters get strange, the further away they notice you, the longer they
+stare, the more they whisper, and in the end their eyes glow.
+
 ## Controls
 
 **Walking around** (first person):
@@ -66,7 +83,7 @@ Ordering a new cube while one is still waiting on the station throws that one in
 | Look around | Mouse |
 | Run | Shift |
 | Jump | Space |
-| Use what you aim at (terminal, cube, mat, code keypad) | E |
+| Use what you aim at (terminal, cube, mat, code keypad), talk to an elf | E |
 | Get out of the car (on arrival) | E |
 | Pause (resume, settings, menu) | Esc |
 | Fullscreen | F11 |
@@ -100,7 +117,7 @@ Ordering a new cube while one is still waiting on the station throws that one in
 
 ## The world
 
-- **The warehouse**: corrugated steel walls, a roll-up door stuck half open, steel
+- **The warehouse**: corrugated steel walls, two halves (the cubes and the elves), a roll-up door stuck half open, steel
   columns and girders, pallet racks full of boxes, a forklift, the two conveyor belts and
   the station, the order terminal, a scrap bin, oil drums and a fire burning in one of
   them, hanging chains, exhaust fans in the walls (one is dying: it stops, then jerks
@@ -108,6 +125,9 @@ Ordering a new cube while one is still waiting on the station throws that one in
   the floor), lockers (number 41 is open...), the "employee of the month" poster,
   a clock stopped at one minute to midnight, a dead Christmas tree, a string of Christmas
   lights, something big under a tarp, and "SANTA IS WATCHING" painted on the back wall.
+  On the elves' side: four elf-sized workbenches, three-tier bunk beds (some taken), the
+  days counted on the wall, pallets of presents, a quota board ("NO TALKING. NO STOPPING.
+  NO LEAVING.") and "ELVES ONLY" painted on the floor.
 - **Outside**: it snows! A forest of snowy pine trees, snowmen, a sleigh, lamp posts,
   Santa's mailbox, a frozen pond (with a hole in the ice), and footprints leaving the
   road... up to an abandoned elf hat.
@@ -127,7 +147,8 @@ python3 tools/generate_sounds.py
 ```
 
 Music box music ("Jingle Bells", public domain), footsteps on concrete and in the snow, a
-fire, the wind outside, the hum of the warehouse, the heavy drone of the fans (and the dying one's clunk), conveyor belts, rubber strips flapping,
+fire, the wind outside, the hum of the warehouse, the heavy drone of the fans (and the dying one's clunk), the elves' footsteps, hammers
+and whispers, conveyor belts, rubber strips flapping,
 the terminal's beeps and printer, a cube crashing into the scrap bin, a buzzing lamp, the
 cube's clicks, a victory chime, sleigh bells, the cutscene's typewriter and rumbles, the
 car's engine, its door, the creaking gate, the keypad's beeps, the sliding mat, and the
@@ -150,8 +171,10 @@ scripts/keypad_ui.gd    The code keypad (on screen)
 scripts/terminal_ui.gd  The order terminal's screen
 scripts/player.gd       The elf (first-person movement)
 scripts/warehouse.gd    The warehouse (walls, belts, station, lamps, furniture...)
+scripts/elf_crew.gd     The elves' crew: aisles, places, jobs, paths
+scripts/elf.gd          One elf: walk, work, rest, carry, stare
 scripts/outside.gd      The outside (snow, forest, scenery)
-scripts/props.gd        The 3D models (racks, forklift, terminal, trees, car, reindeer...)
+scripts/props.gd        The 3D models (racks, forklift, terminal, elves, bunk beds, car, reindeer...)
 scripts/settings.gd     The player's settings (autoload)
 scripts/settings_panel.gd  The "Settings" panel (menu and pause)
 scripts/ui_style.gd     Shared style for buttons and panels

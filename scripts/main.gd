@@ -111,6 +111,7 @@ func _ready() -> void:
 	player.position = PLAYER_START if GameState.gate_open else Gate.ARRIVAL_SPOT
 	add_child(player)
 	outside.follow_target = player
+	warehouse.crew.watch_target = player.camera  # the elves stare at the player's eyes
 	gate.watch_target = player.camera  # the security camera follows the elf
 
 	solve_camera = Camera3D.new()
@@ -491,9 +492,17 @@ func _find_interaction() -> Dictionary:
 		return {"text": "solve the %dx%d cube" % [current_size, current_size], "do": _set_mode.bind(Mode.SOLVE)}
 	if _aims_at_terminal():
 		return {"text": "use the order terminal", "do": _open_terminal}
+	var elf := warehouse.crew.elf_in_sight(player)
+	if elf:
+		return {"text": "talk to the elf", "do": _talk_to.bind(elf)}
 	if station == Station.EMPTY and _aims_at(Warehouse.STATION_TOP + Vector3(0, 0.3, 0), 0.6):
 		return {"text": "Empty station: order a cube at the terminal"}
 	return gate.interaction(player)
+
+
+## An elf of the crew stops, stares... and answers.
+func _talk_to(elf: Elf) -> void:
+	_show_message("The elf: \"%s\"" % warehouse.crew.talk(elf))
 
 
 ## Is the elf close enough to this point (on the station), and looking at it?

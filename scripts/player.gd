@@ -24,7 +24,7 @@ var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 
 func _ready() -> void:
 	ensure_input_actions()
 	collision_layer = 4
-	collision_mask = Props.LAYER_WORLD
+	collision_mask = Props.LAYER_WORLD | Props.LAYER_NPC  # walls... and the elves
 
 	var shape := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()

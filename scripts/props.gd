@@ -4,6 +4,7 @@ class_name Props
 ## stays fast.
 
 const LAYER_WORLD := 1
+const LAYER_NPC := 8  ## The elves (the player bumps into them; the cameras ignore them)
 
 static var _materials := {}
 static var _meshes := {}
@@ -957,3 +958,135 @@ static func scrap_bin(parent: Node3D, pos: Vector3, rot_y := 0.0) -> Node3D:
 		box(piece, Vector3(0.2, 0.01, 0.2), Vector3(0, 0.255, 0), mat(colors[i % colors.size()], 0.6))
 	solid_box(g, Vector3(1.0, 0.85, 1.0), Vector3(0, 0.425, 0))
 	return g
+
+
+# --- The elves' side -------------------------------------------------------------
+
+## A long workbench (along local X): a worn wooden top on steel legs, a shelf below,
+## a vise, a hammer, loose cubies and a cube being repaired. Elf-sized: its top is at
+## 0.72 m.
+static func workbench(parent: Node3D, pos: Vector3, rot_y := 0.0, seed_value := 0) -> Node3D:
+	var g := group(parent, pos, rot_y)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var steel := mat(STEEL, 0.5, 0.6)
+	var dark := mat(Color(0.1, 0.11, 0.12), 0.5, 0.6)
+	box(g, Vector3(2.4, 0.06, 0.9), Vector3(0, 0.69, 0), mat(Color(0.4, 0.29, 0.19), 0.85))
+	for x in [-1.1, 1.1]:
+		for z in [-0.37, 0.37]:
+			box(g, Vector3(0.07, 0.66, 0.07), Vector3(x, 0.33, z), steel)
+	box(g, Vector3(2.2, 0.03, 0.74), Vector3(0, 0.2, 0), mat(Color(0.3, 0.22, 0.15), 0.9))
+	# A vise at one end (its jaw a little apart from its body)
+	box(g, Vector3(0.18, 0.12, 0.22), Vector3(-0.95, 0.78, 0), dark)
+	box(g, Vector3(0.04, 0.1, 0.2), Vector3(-0.83, 0.77, 0), dark)
+	limb(g, Vector3(-0.95, 0.8, -0.2), Vector3(-0.95, 0.8, 0.2), 0.01, steel)
+	# A hammer, lying on the bench
+	var hammer := group(g, Vector3(rng.randf_range(0.0, 0.4), 0.72, rng.randf_range(0.05, 0.3)), rng.randf_range(-40.0, 40.0))
+	cylinder(hammer, 0.015, 0.015, 0.3, Vector3(0, 0.015, 0), mat(WOOD, 0.8), Vector3(0, 0, 90), 6)
+	box(hammer, Vector3(0.05, 0.05, 0.12), Vector3(0.16, 0.025, 0), dark)
+	# Loose cubies, never touching each other
+	var colors := [Color.RED, Color.WHITE, Color(0.1, 0.3, 0.9), Color.ORANGE, Color(0.1, 0.7, 0.2), Color.YELLOW]
+	for i in 5:
+		var x := -0.6 + i * 0.22 + rng.randf_range(-0.04, 0.04)
+		var cubie := group(g, Vector3(x, 0.72, rng.randf_range(-0.3, -0.1)), rng.randf_range(0.0, 90.0))
+		box(cubie, Vector3.ONE * 0.05, Vector3(0, 0.025, 0), mat(Color(0.04, 0.04, 0.04), 0.6))
+		box(cubie, Vector3(0.04, 0.004, 0.04), Vector3(0, 0.052, 0), mat(colors[rng.randi() % colors.size()], 0.5))
+	# A cube being repaired: a few stickers are still missing
+	var cube := group(g, Vector3(0.75, 0.72, -0.05), rng.randf_range(-30.0, 30.0))
+	box(cube, Vector3.ONE * 0.15, Vector3(0, 0.075, 0), mat(Color(0.04, 0.04, 0.04), 0.6))
+	for i in 9:
+		if rng.randf() < 0.35:
+			continue
+		box(cube, Vector3(0.04, 0.004, 0.04), Vector3((i % 3 - 1) * 0.048, 0.152, (floori(i / 3.0) - 1) * 0.048),
+			mat(colors[rng.randi() % colors.size()], 0.5))
+	solid_box(g, Vector3(2.4, 0.72, 0.9), Vector3(0, 0.36, 0))
+	return g
+
+
+## A three-tier steel bunk bed (along local X), with stained mattresses, thin blankets
+## and flat pillows. Some are taken: a shape lies under the blanket, a hat on the pillow.
+static func bunk_bed(parent: Node3D, pos: Vector3, rot_y := 0.0, blanket := Color(0.2, 0.28, 0.2),
+		sleepers: Array = []) -> Node3D:
+	var g := group(parent, pos, rot_y)
+	var steel := mat(Color(0.25, 0.27, 0.28), 0.5, 0.6)
+	var mattress := mat(Color(0.52, 0.5, 0.44), 0.95)
+	var cloth := mat(blanket, 0.95)
+	var pillow := mat(Color(0.66, 0.64, 0.58), 0.95)
+	for x in [-0.97, 0.97]:
+		for z in [-0.42, 0.42]:
+			box(g, Vector3(0.06, 2.1, 0.06), Vector3(x, 1.05, z), steel)
+	var tiers := [0.35, 1.05, 1.75]
+	for t in tiers.size():
+		var y: float = tiers[t]
+		for z in [-0.42, 0.42]:
+			box(g, Vector3(1.88, 0.06, 0.04), Vector3(0, y - 0.03, z), steel)  # between the posts
+		box(g, Vector3(1.88, 0.12, 0.8), Vector3(0, y + 0.06, 0), mattress)
+		box(g, Vector3(1.1, 0.025, 0.84), Vector3(0.35, y + 0.1325, 0), cloth)
+		box(g, Vector3(0.35, 0.08, 0.5), Vector3(-0.7, y + 0.16, 0), pillow)
+		if t in sleepers:
+			# Someone sleeps here (or something), under the blanket, face to the wall
+			sphere(g, 0.5, Vector3(0.2, y + 0.2, 0), cloth, Vector3(1.4, 0.22, 0.5))
+			cylinder(g, 0.0, 0.1, 0.26, Vector3(-0.62, y + 0.3, -0.05), mat(Color(0.1, 0.42, 0.18), 0.9),
+				Vector3(0, 0, 70), 10)
+	solid_box(g, Vector3(2.0, 2.1, 0.9), Vector3(0, 1.05, 0))
+	return g
+
+
+## An elf, standing with its feet at `pos` and facing local +Z. About 1.2 m tall, pale
+## from never seeing the sun. Returns its moving parts: {"node", "body", "head",
+## "arm_l", "arm_r", "leg_l", "leg_r", "present" (held in front of it, hidden),
+## "eyes" (their own material, to make them glow)}.
+static func elf(parent: Node3D, pos: Vector3, tunic: Color, hat: Color, present: Color) -> Dictionary:
+	var g := group(parent, pos)
+	var skin := mat(Color(0.8, 0.74, 0.68), 0.7)
+	var cloth := mat(tunic, 0.9)
+	var tights := mat(Color(0.12, 0.1, 0.09), 0.9)
+	var shoe := mat(Color(0.24, 0.13, 0.07), 0.6)
+	var white := mat(Color(0.86, 0.86, 0.82), 1.0)
+	# Legs, from the hips; pointy shoes curling up at the tip
+	var legs: Array[Node3D] = []
+	for side in [-1, 1]:
+		var hip := group(g, Vector3(side * 0.08, 0.5, 0))
+		cylinder(hip, 0.045, 0.04, 0.44, Vector3(0, -0.24, 0), tights, Vector3.ZERO, 8)
+		box(hip, Vector3(0.09, 0.06, 0.16), Vector3(0, -0.47, 0.03), shoe)
+		cylinder(hip, 0.0, 0.032, 0.12, Vector3(0, -0.45, 0.16), shoe, Vector3(70, 0, 0), 6)
+		legs.append(hip)
+	# The body bobs as it walks: tunic, belt, buckle, fur collar, arms and head
+	var body := group(g, Vector3.ZERO)
+	cylinder(body, 0.13, 0.2, 0.42, Vector3(0, 0.7, 0), cloth, Vector3.ZERO, 12)
+	cylinder(body, 0.186, 0.186, 0.05, Vector3(0, 0.62, 0), mat(Color(0.1, 0.07, 0.05), 0.6), Vector3.ZERO, 12)
+	box(body, Vector3(0.07, 0.055, 0.02), Vector3(0, 0.62, 0.19), mat(GOLD, 0.3, 0.8))
+	torus(body, 0.09, 0.15, Vector3(0, 0.91, 0), white)
+	var arms: Array[Node3D] = []
+	for side in [-1, 1]:
+		var shoulder := group(body, Vector3(side * 0.17, 0.86, 0))
+		cylinder(shoulder, 0.045, 0.055, 0.34, Vector3(0, -0.17, 0), cloth, Vector3.ZERO, 8)
+		sphere(shoulder, 0.045, Vector3(0, -0.36, 0), skin)
+		arms.append(shoulder)
+	var head := group(body, Vector3(0, 0.93, 0))
+	sphere(head, 0.13, Vector3(0, 0.13, 0), skin)
+	for side in [-1, 1]:  # pointy ears
+		cylinder(head, 0.0, 0.035, 0.14, Vector3(side * 0.16, 0.15, -0.01), skin, Vector3(0, 0, -side * 75), 6)
+	var eyes := StandardMaterial3D.new()
+	eyes.albedo_color = Color(0.02, 0.02, 0.02)
+	eyes.roughness = 0.2
+	eyes.emission_enabled = true
+	eyes.emission = Color(1.0, 0.1, 0.05)
+	eyes.emission_energy_multiplier = 0.0
+	for side in [-1, 1]:
+		sphere(head, 0.026, Vector3(side * 0.045, 0.15, 0.113), eyes)
+	sphere(head, 0.024, Vector3(0, 0.115, 0.128), mat(Color(0.82, 0.6, 0.56), 0.7))  # nose
+	box(head, Vector3(0.07, 0.008, 0.01), Vector3(0, 0.075, 0.118), mat(Color(0.25, 0.08, 0.08), 0.8))  # a thin smile
+	# The hat, tilted back, with its fur brim and its pompom
+	var hat_g := group(head, Vector3(0, 0.21, 0.01))
+	hat_g.rotation_degrees.x = -15.0
+	cylinder(hat_g, 0.0, 0.135, 0.32, Vector3(0, 0.15, 0), mat(hat, 0.9), Vector3.ZERO, 12)
+	torus(hat_g, 0.11, 0.15, Vector3.ZERO, white)
+	sphere(hat_g, 0.04, Vector3(0, 0.31, 0), white)
+	# A present, held in both hands (shown only while it carries one)
+	var held := group(body, Vector3(0, 0.58, 0.3))
+	gift(held, Vector3.ZERO, Vector3(0.3, 0.22, 0.24), present)
+	held.visible = false
+	return {"node": g, "body": body, "head": head, "arm_l": arms[0], "arm_r": arms[1],
+		"leg_l": legs[0], "leg_r": legs[1], "present": held, "eyes": eyes}
+

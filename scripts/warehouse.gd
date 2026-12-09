@@ -5,13 +5,19 @@ extends Node3D
 ## solved, then ride another belt out through the "TO SANTA" hatch in the left wall.
 ## Around them: pallet racks, a forklift, barrels, a fire in a drum, hanging chains,
 ## flickering lamps, a dead Christmas tree... and a counter that never stops.
+## Beyond the racks, the elves' side: workbenches, bunk beds, pallets of presents.
+## The elves themselves live in elf_crew.gd.
 ##
-## Frame: the floor is at y = 0, the warehouse goes from x = -10 to 10 and from
-## z = -11 to 11. The roll-up door is in the middle of the front wall (z = +11).
+## Frame: the floor is at y = 0, the warehouse goes from x = -10 to 26 and from
+## z = -11 to 11. The roll-up door is in the front wall (z = +11), at x = 0. The cube
+## side (station, belts, terminal) is around x = 0; the elves work beyond x = 10.
 
 enum StationState { EMPTY, BUSY, READY }
 
-const WIDTH := 20.0     ## x
+const X_MIN := -10.0    ## the middle of the left wall (the "TO SANTA" hatch)
+const X_MAX := 26.0     ## the middle of the right wall (on the elves' side)
+const WIDTH := X_MAX - X_MIN      ## 36 m along x
+const CENTER_X := (X_MIN + X_MAX) / 2.0
 const DEPTH := 22.0     ## z
 const HEIGHT := 7.0     ## height of the walls (the roof rests on them)
 const WALL := 0.3       ## wall thickness
@@ -38,7 +44,7 @@ const IN_START := Vector3(0, BELT_TOP, -12.5)
 ## Where the hatches are (the middle of the wall): cubes come in through the back
 ## wall and leave through the left wall.
 const IN_HATCH_Z := -11.0
-const OUT_HATCH_X := -10.0
+const OUT_HATCH_X := X_MIN
 const SCRAP_BIN := Vector3(1.7, FLOOR, -0.4)
 const TERMINAL_POS := Vector3(3.4, FLOOR, 1.0)
 ## The middle of the terminal's screen (what the elf has to look at)
@@ -51,6 +57,9 @@ const CAMERA_CEILING := 4.4
 const LAMPS := [
 	[0.0, 7.0, 0], [6.5, 6.5, 0], [-6.5, 1.5, 0], [7.0, -2.0, 1], [7.0, -8.0, 0],
 	[-6.5, -6.5, 1], [-6.5, 6.0, 2], [2.5, -7.0, 2],
+	# The elves' side: above the workbenches, the bunks, the pallets and the racks
+	[13.0, 2.4, 0], [19.0, 2.4, 1], [13.0, -3.6, 0], [19.0, -3.6, 0], [17.5, -8.2, 1],
+	[22.0, 8.5, 0], [23.0, -1.0, 2], [11.0, -8.5, 2],
 ]
 const LAMP_WARM := Color(1.0, 0.86, 0.66)
 ## The exhaust fans in the walls: [the middle of the fan, on the inner face of a wall;
@@ -58,14 +67,28 @@ const LAMP_WARM := Color(1.0, 0.86, 0.66)
 ## then starts again with a clunk), 2 = runs with daylight behind it (its blades cast
 ## moving shadows across the floor).
 const FANS := [
-	[Vector3(9.85, 3.6, 6.6), -90.0, 1.3, 2],
-	[Vector3(9.85, 5.6, -4.0), -90.0, 1.2, 0],
+	[Vector3(25.85, 3.6, 6.6), -90.0, 1.3, 2],
+	[Vector3(25.85, 5.6, -4.0), -90.0, 1.2, 0],
 	[Vector3(-6.5, 3.7, -10.85), 0.0, 1.2, 1],
 	[Vector3(-9.85, 3.7, 6.0), 90.0, 1.2, 0],
+	[Vector3(15.0, 4.2, -10.85), 0.0, 1.2, 0],
 ]
 ## Turns a second. With 4 blades, that is 2.4 "whoom"s a second, like the "vent" sound.
 const FAN_SPEED := 0.6
 const FAN_VOLUME := -7.0
+
+## The elves' side (elf_crew.gd says where the elves stand to use all this).
+## Workbenches: their middle (they are long along x).
+const BENCHES := [Vector3(13.0, 0, 2.4), Vector3(19.0, 0, 2.4), Vector3(13.0, 0, -3.6), Vector3(19.0, 0, -3.6)]
+## Bunk beds against the back wall: their middle.
+const BUNKS := [Vector3(12.0, 0, -10.33), Vector3(17.5, 0, -10.33), Vector3(20.2, 0, -10.33),
+	Vector3(22.9, 0, -10.33)]
+## Pallets of presents waiting to be put away: their middle.
+const PICKUPS := [Vector3(20.8, 0, 9.5), Vector3(23.2, 0, 9.5)]
+## The rack against the right wall, where the presents go: its middle (x) and the
+## middle of each of its bays (z).
+const SHELF_X := 25.2
+const SHELF_BAYS := [3.05, 0.35, -2.35, -5.05]
 const LAMP_RED := Color(1.0, 0.22, 0.15)
 
 var _rng := RandomNumberGenerator.new()
@@ -92,6 +115,7 @@ var _fire_light: OmniLight3D
 var _flames: Array = []
 var _chains: Array[Node3D] = []
 var _fans: Array[Dictionary] = []
+var crew: ElfCrew  ## The elves
 var _time := 0.0
 
 
@@ -107,17 +131,20 @@ func _ready() -> void:
 	_build_station()
 	_build_storage()
 	_build_corner()
+	_build_elf_floor()
 	_build_signs()
 	_build_exterior()
 	_build_fans()
 	_build_darkness()
 	set_station_state(StationState.EMPTY)
 	Sound.make_3d("fire", self, BURN_BARREL + Vector3(0, 0.9, 0), -4.0, 1.5, 12.0)
+	crew = ElfCrew.new()
+	add_child(crew)
 
 
 ## Is this point inside the warehouse walls?
 static func contains(p: Vector3) -> bool:
-	return absf(p.x) < WIDTH / 2.0 and absf(p.z) < DEPTH / 2.0
+	return p.x > X_MIN and p.x < X_MAX and absf(p.z) < DEPTH / 2.0
 
 
 ## The boxes where falling snow must stop: the warehouse up to the snow on its roof,
@@ -125,12 +152,11 @@ static func contains(p: Vector3) -> bool:
 static func snow_shelters() -> Array[AABB]:
 	var top := HEIGHT + 0.45
 	var shed := ANNEX_HEIGHT + 0.25
-	var outer_x := WIDTH / 2.0 + WALL / 2.0
 	var outer_z := DEPTH / 2.0 + WALL / 2.0
 	var boxes: Array[AABB] = [
-		AABB(Vector3(-WIDTH / 2.0 - 0.3, 0, -DEPTH / 2.0 - 0.3), Vector3(WIDTH + 0.6, top, DEPTH + 0.6)),
+		AABB(Vector3(X_MIN - 0.3, 0, -DEPTH / 2.0 - 0.3), Vector3(WIDTH + 0.6, top, DEPTH + 0.6)),
 		AABB(Vector3(-1.3, 0, -outer_z - 2.3), Vector3(2.6, shed, 2.3)),
-		AABB(Vector3(-outer_x - 2.3, 0, STATION_TOP.z - 1.3), Vector3(2.3, shed, 2.6)),
+		AABB(Vector3(X_MIN - WALL / 2.0 - 2.3, 0, STATION_TOP.z - 1.3), Vector3(2.3, shed, 2.6)),
 	]
 	return boxes
 
@@ -177,18 +203,18 @@ func set_station_state(state: StationState) -> void:
 
 func _build_floor() -> void:
 	var concrete := Props.mat(Color(0.26, 0.26, 0.27), 0.9)
-	Props.box(self, Vector3(WIDTH + WALL - 0.02, 0.02, DEPTH + WALL - 0.02), Vector3(0, 0.01, 0), concrete)
+	Props.box(self, Vector3(WIDTH + WALL - 0.02, 0.02, DEPTH + WALL - 0.02), Vector3(CENTER_X, 0.01, 0), concrete)
 	# Expansion joints every 4 m (the ones along z are a little higher, so the
 	# crossings never flicker)
 	var joint := Props.mat(Color(0.13, 0.13, 0.14), 1.0)
 	for i in range(-2, 3):
-		var c := i * 4.0
-		Props.box(self, Vector3(WIDTH - 0.02, 0.002, 0.03), Vector3(0, 0.021, c), joint)
-		Props.box(self, Vector3(0.03, 0.004, DEPTH - 0.02), Vector3(c, 0.021, 0), joint)
+		Props.box(self, Vector3(WIDTH - 0.02, 0.002, 0.03), Vector3(CENTER_X, 0.021, i * 4.0), joint)
+	for i in range(-2, 7):
+		Props.box(self, Vector3(0.03, 0.004, DEPTH - 0.02), Vector3(i * 4.0, 0.021, 0), joint)
 	# Oil stains, away from the joints
 	var oil := Props.mat(Color(0.09, 0.08, 0.07), 0.25)
 	for s in [[Vector2(-2.0, 6.0), 0.5], [Vector2(6.0, 6.0), 0.7], [Vector2(2.2, -6.0), 0.45],
-			[Vector2(-6.0, 2.0), 0.6]]:
+			[Vector2(-6.0, 2.0), 0.6], [Vector2(18.0, -6.0), 0.55], [Vector2(14.0, 6.0), 0.4]]:
 		var p: Vector2 = s[0]
 		var r: float = s[1]
 		var stain := Props.cylinder(self, r, r, 0.002, Vector3(p.x, 0.021, p.y), oil, Vector3.ZERO, 20)
@@ -199,6 +225,13 @@ func _build_floor() -> void:
 	Props.box(self, Vector3(8.9, 0.004, 0.1), Vector3(-5.35, 0.022, 0.15), paint)   # along the outgoing belt
 	var ring := Props.torus(self, 0.8, 0.9, Vector3(STATION_TOP.x, 0.022, STATION_TOP.z), paint)
 	ring.scale.y = 0.04
+	# A dashed line where the elves' side begins, and a warning painted on the floor
+	var z2 := -9.8
+	while z2 < 9.9:
+		Props.box(self, Vector3(0.1, 0.004, 0.6), Vector3(10.4, 0.022, z2 + 0.3), paint)
+		z2 += 1.0
+	Props.text(self, "ELVES ONLY", 64, Props.SAFETY_YELLOW, Vector3(11.2, 0.026, 8.2), 0.006, true,
+		Vector3(-90, -90, 0))
 	# A dashed walkway from the door to the station
 	var z := 10.4
 	while z > 1.4:
@@ -210,28 +243,29 @@ func _build_floor() -> void:
 # --- Walls ------------------------------------------------------------------------
 
 func _build_walls() -> void:
-	var hx := WIDTH / 2.0
 	var hz := DEPTH / 2.0
 	var steel := Props.mat(Props.STEEL, 0.5, 0.6)
 	var yellow := Props.mat(Props.SAFETY_YELLOW, 0.6, 0.2)
 	# Each wall is built with its outside toward local +Z; u runs along local X.
-	# Front wall (z = +11): the roll-up door. Here u = x.
+	# Front wall (z = +11): the roll-up door, at x = 0. Here u = x - CENTER_X.
 	# The concrete bands of the front and back walls stop at the bands of the side walls.
 	var band_x := WIDTH / 2.0 - WALL / 2.0 - 0.04
-	var front := _wall(Vector3(0, 0, hz), WIDTH + WALL, 0.0,
-		{"u": 0.0, "width": DOOR_WIDTH, "top": DOOR_HEIGHT, "frame": steel}, [-2.9, 2.9], band_x)
-	_build_shutter(front)
-	# Back wall (z = -11): the hatch the cubes come in through. Here u = -x.
-	var back := _wall(Vector3(0, 0, -hz), WIDTH + WALL, 180.0,
-		{"u": 0.0, "width": HATCH_WIDTH, "top": HATCH_HEIGHT, "frame": yellow}, [-1.45, 1.45], band_x)
-	_strips[IN_BELT] = _strip_curtain(back, 0.0)
+	var door_u := -CENTER_X
+	var front := _wall(Vector3(CENTER_X, 0, hz), WIDTH + WALL, 0.0,
+		{"u": door_u, "width": DOOR_WIDTH, "top": DOOR_HEIGHT, "frame": steel}, [door_u - 2.9, door_u + 2.9], band_x)
+	_build_shutter(front, door_u)
+	# Back wall (z = -11): the hatch the cubes come in through, at x = 0. Here u = CENTER_X - x.
+	var back := _wall(Vector3(CENTER_X, 0, -hz), WIDTH + WALL, 180.0,
+		{"u": CENTER_X, "width": HATCH_WIDTH, "top": HATCH_HEIGHT, "frame": yellow},
+		[CENTER_X - 1.45, CENTER_X + 1.45], band_x)
+	_strips[IN_BELT] = _strip_curtain(back, CENTER_X)
 	# Left wall (x = -10): the hatch "TO SANTA". Here u = z.
-	var left := _wall(Vector3(-hx, 0, 0), DEPTH - WALL, -90.0,
+	var left := _wall(Vector3(X_MIN, 0, 0), DEPTH - WALL, -90.0,
 		{"u": STATION_TOP.z, "width": HATCH_WIDTH, "top": HATCH_HEIGHT, "frame": yellow},
 		[STATION_TOP.z - 1.45, STATION_TOP.z + 1.45], hz)
 	_strips[OUT_BELT] = _strip_curtain(left, STATION_TOP.z)
-	# Right wall (x = +10): no opening. Here u = -z.
-	_wall(Vector3(hx, 0, 0), DEPTH - WALL, 90.0, {}, [], hz)
+	# Right wall (x = +26): no opening. Here u = -z.
+	_wall(Vector3(X_MAX, 0, 0), DEPTH - WALL, 90.0, {}, [], hz)
 
 
 ## A wall with (at most) one opening that goes down to the floor.
@@ -310,32 +344,33 @@ func _strip_curtain(g: Node3D, u: float) -> Array:
 
 
 ## The roll-up door, stuck half open, and the drum it rolls onto (inside, above the door).
-func _build_shutter(g: Node3D) -> void:
+## u: where the door is along the wall.
+func _build_shutter(g: Node3D, u: float) -> void:
 	var slats := Props.mat(Color(0.3, 0.32, 0.34), 0.5, 0.5)
 	var h := DOOR_HEIGHT - SHUTTER_BOTTOM
-	Props.box(g, Vector3(DOOR_WIDTH, h, 0.05), Vector3(0, SHUTTER_BOTTOM + h / 2.0, 0), slats)
+	Props.box(g, Vector3(DOOR_WIDTH, h, 0.05), Vector3(u, SHUTTER_BOTTOM + h / 2.0, 0), slats)
 	var groove := Props.mat(Color(0.2, 0.21, 0.22), 0.6, 0.5)
 	var y := SHUTTER_BOTTOM + 0.15
 	while y < DOOR_HEIGHT - 0.05:
-		Props.box(g, Vector3(DOOR_WIDTH, 0.025, 0.06), Vector3(0, y, 0), groove)
+		Props.box(g, Vector3(DOOR_WIDTH, 0.025, 0.06), Vector3(u, y, 0), groove)
 		y += 0.15
 	# The bottom bar sticks out below the slats (its underside is the lowest face)
-	Props.box(g, Vector3(DOOR_WIDTH, 0.06, 0.08), Vector3(0, SHUTTER_BOTTOM + 0.01, 0), Props.mat(Props.STEEL, 0.5, 0.6))
-	Props.box(g, Vector3(0.25, 0.04, 0.03), Vector3(0, SHUTTER_BOTTOM + 0.01, 0.055), Props.mat(Props.SAFETY_YELLOW, 0.5))
-	Props.box(g, Vector3(DOOR_WIDTH + 0.3, 0.5, 0.45), Vector3(0, DOOR_HEIGHT + 0.35, -WALL / 2.0 - 0.225),
+	Props.box(g, Vector3(DOOR_WIDTH, 0.06, 0.08), Vector3(u, SHUTTER_BOTTOM + 0.01, 0), Props.mat(Props.STEEL, 0.5, 0.6))
+	Props.box(g, Vector3(0.25, 0.04, 0.03), Vector3(u, SHUTTER_BOTTOM + 0.01, 0.055), Props.mat(Props.SAFETY_YELLOW, 0.5))
+	Props.box(g, Vector3(DOOR_WIDTH + 0.3, 0.5, 0.45), Vector3(u, DOOR_HEIGHT + 0.35, -WALL / 2.0 - 0.225),
 		Props.mat(Props.STEEL, 0.5, 0.6))
 
 
 # --- Roof and steel frame -----------------------------------------------------------
 
 func _build_roof() -> void:
-	Props.box(self, Vector3(WIDTH + 0.6, 0.3, DEPTH + 0.6), Vector3(0, HEIGHT + 0.15, 0),
+	Props.box(self, Vector3(WIDTH + 0.6, 0.3, DEPTH + 0.6), Vector3(CENTER_X, HEIGHT + 0.15, 0),
 		Props.mat(Color(0.11, 0.11, 0.12), 0.9))
-	Props.box(self, Vector3(WIDTH + 0.5, 0.15, DEPTH + 0.5), Vector3(0, HEIGHT + 0.375, 0), Props.mat(Props.SNOW, 1.0))
+	Props.box(self, Vector3(WIDTH + 0.5, 0.15, DEPTH + 0.5), Vector3(CENTER_X, HEIGHT + 0.375, 0), Props.mat(Props.SNOW, 1.0))
 	# Icicles along the front edge
 	var ice := Props.mat(Color(0.8, 0.9, 1.0), 0.1, 0.1)
-	var x := -WIDTH / 2.0 + 0.2
-	while x < WIDTH / 2.0:
+	var x := X_MIN + 0.2
+	while x < X_MAX:
 		var h := _rng.randf_range(0.15, 0.55)
 		Props.cylinder(self, 0.035, 0.0, h, Vector3(x, HEIGHT - h / 2.0, DEPTH / 2.0 + 0.24), ice, Vector3.ZERO, 6)
 		x += _rng.randf_range(0.5, 1.4)
@@ -343,27 +378,29 @@ func _build_roof() -> void:
 
 func _build_frame() -> void:
 	var steel := Props.mat(Props.STEEL, 0.5, 0.6)
-	var inner_x := WIDTH / 2.0 - WALL / 2.0   # 9.85
+	var left_x := X_MIN + WALL / 2.0          # -9.85, the inner face of the left wall
+	var inner_w := WIDTH - WALL                # from one side wall to the other
 	var inner_z := DEPTH / 2.0 - WALL / 2.0   # 10.85
-	# Two girders along z, each held by two columns
-	for x in [-5.0, 5.0]:
+	# Three girders along z, held by columns (on the elves' side, out of their aisles)
+	for x in [-5.0, 5.0, 15.0]:
 		Props.box(self, Vector3(0.3, 0.5, inner_z * 2.0), Vector3(x, HEIGHT - 0.5, 0), steel)
-		for z in [-5.5, 3.0]:
-			_column(Vector3(x, 0, z), HEIGHT - 0.75)
+	for c in [Vector2(-5.0, -5.5), Vector2(-5.0, 3.0), Vector2(5.0, -5.5), Vector2(5.0, 3.0),
+			Vector2(15.0, -4.0), Vector2(15.0, 4.5)]:
+		_column(Vector3(c.x, 0, c.y), HEIGHT - 0.75)
 	# Cross beams right under the roof, every 3.5 m
 	for i in 6:
-		Props.box(self, Vector3(inner_x * 2.0, 0.25, 0.2), Vector3(0, HEIGHT - 0.125, -8.75 + i * 3.5), steel)
+		Props.box(self, Vector3(inner_w, 0.25, 0.2), Vector3(CENTER_X, HEIGHT - 0.125, -8.75 + i * 3.5), steel)
 	# Pipes along the left wall and the back wall, held by straps
 	var pipe := Props.mat(Color(0.32, 0.2, 0.14), 0.6, 0.5)
 	var pipe2 := Props.mat(Color(0.25, 0.27, 0.24), 0.6, 0.5)
-	Props.cylinder(self, 0.1, 0.1, inner_z * 2.0, Vector3(-inner_x + 0.2, 6.0, 0), pipe, Vector3(90, 0, 0), 12)
-	Props.cylinder(self, 0.06, 0.06, inner_z * 2.0, Vector3(-inner_x + 0.12, 5.65, 0), pipe2, Vector3(90, 0, 0), 10)
-	Props.cylinder(self, 0.1, 0.1, inner_x * 2.0, Vector3(0, 5.3, -inner_z + 0.2), pipe, Vector3(0, 0, 90), 12)
+	Props.cylinder(self, 0.1, 0.1, inner_z * 2.0, Vector3(left_x + 0.2, 6.0, 0), pipe, Vector3(90, 0, 0), 12)
+	Props.cylinder(self, 0.06, 0.06, inner_z * 2.0, Vector3(left_x + 0.12, 5.65, 0), pipe2, Vector3(90, 0, 0), 10)
+	Props.cylinder(self, 0.1, 0.1, inner_w, Vector3(CENTER_X, 5.3, -inner_z + 0.2), pipe, Vector3(0, 0, 90), 12)
 	for i in 7:
 		var z := -9.0 + i * 3.0
-		Props.box(self, Vector3(0.3, 0.03, 0.05), Vector3(-inner_x + 0.15, 5.885, z), steel)
-		Props.box(self, Vector3(0.18, 0.03, 0.05), Vector3(-inner_x + 0.09, 5.575, z), steel)
-	for i in 6:
+		Props.box(self, Vector3(0.3, 0.03, 0.05), Vector3(left_x + 0.15, 5.885, z), steel)
+		Props.box(self, Vector3(0.18, 0.03, 0.05), Vector3(left_x + 0.09, 5.575, z), steel)
+	for i in 12:
 		Props.box(self, Vector3(0.05, 0.03, 0.3), Vector3(-7.5 + i * 3.0, 5.185, -inner_z + 0.15), steel)
 
 
@@ -415,15 +452,16 @@ func _build_garland() -> void:
 	var socket := Props.mat(Color(0.05, 0.2, 0.08))
 	var wire := Props.mat(Color(0.04, 0.12, 0.05))
 	var z := DEPTH / 2.0 - WALL / 2.0 - 0.25
-	var inner_x := WIDTH / 2.0 - WALL / 2.0
 	var top := 5.3   # below the pipes of the left wall
-	var swags := 6
-	var count := 42
+	var left_end := X_MIN + 0.5
+	var span := WIDTH - 1.0
+	var swags := 11
+	var count := 77
 	var prev := Vector3.ZERO
 	var k := 0
 	for i in count + 1:
-		var x := -9.5 + i * 19.0 / count
-		var t := fmod((x + 9.5) / (19.0 / swags), 1.0)
+		var x := left_end + i * span / count
+		var t := fmod((x - left_end) / (span / swags), 1.0)
 		var p := Vector3(x, top - 0.45 * sin(t * PI), z)
 		if i > 0:
 			Props.limb(self, prev + Vector3(0, 0.07, 0), p + Vector3(0, 0.07, 0), 0.006, wire)
@@ -435,8 +473,8 @@ func _build_garland() -> void:
 			Props.sphere(self, 0.05, p, _garland[k % _garland.size()])
 			k += 1
 	# Tied to the side walls
-	for side in [-1, 1]:
-		Props.limb(self, Vector3(side * inner_x, top + 0.07, z), Vector3(side * 9.5, top + 0.07, z), 0.006, wire)
+	Props.limb(self, Vector3(X_MIN + WALL / 2.0, top + 0.07, z), Vector3(left_end, top + 0.07, z), 0.006, wire)
+	Props.limb(self, Vector3(X_MAX - WALL / 2.0, top + 0.07, z), Vector3(left_end + span, top + 0.07, z), 0.006, wire)
 
 
 # --- Fans -------------------------------------------------------------------------------
@@ -524,7 +562,7 @@ func _build_fan(pos: Vector3, rot_y: float, size: float, kind: int) -> void:
 func _build_darkness() -> void:
 	var probe := ReflectionProbe.new()
 	probe.size = Vector3(WIDTH - 0.4, HEIGHT, DEPTH - 0.4)
-	probe.position = Vector3(0, HEIGHT / 2.0, 0)
+	probe.position = Vector3(CENTER_X, HEIGHT / 2.0, 0)
 	probe.interior = true
 	probe.box_projection = true
 	probe.blend_distance = 0.5
@@ -606,7 +644,7 @@ func _build_station() -> void:
 func _build_storage() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7041
-	# Racks along the right wall and the back wall
+	# A rack between the cube side and the elves' side, and one along the back wall
 	Props.pallet_rack(self, Vector3(9.2, FLOOR, -2.85), -90.0, 5, rng)
 	Props.pallet_rack(self, Vector3(5.3, FLOOR, -10.25), 0.0, 2, rng)
 	# Behind the belts, out of reach: boxes nobody ever opened...
@@ -651,6 +689,37 @@ func _tarp() -> void:
 	Props.limb(self, base.lerp(tip, 0.75), Vector3(-8.9, 1.42, -8.95), 0.016, bone)
 
 
+# --- The elves' side ----------------------------------------------------------------------
+
+func _build_elf_floor() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2512
+	for i in BENCHES.size():
+		var b: Vector3 = BENCHES[i]
+		Props.workbench(self, Vector3(b.x, FLOOR, b.z), 0.0, 31 + i)
+	# The bunk beds. Some are taken, even now.
+	var blankets := [Color(0.2, 0.28, 0.2), Color(0.42, 0.12, 0.1), Color(0.2, 0.28, 0.2), Color(0.25, 0.22, 0.35)]
+	var sleepers := [[1], [], [0, 2], []]
+	for i in BUNKS.size():
+		var b: Vector3 = BUNKS[i]
+		Props.bunk_bed(self, Vector3(b.x, FLOOR, b.z), 0.0, blankets[i], sleepers[i])
+	for p: Vector3 in PICKUPS:
+		Props.box_stack(self, Vector3(p.x, FLOOR, p.z), 0.0, 3, rng)
+	Props.pallet_rack(self, Vector3(SHELF_X, FLOOR, -1.0), -90.0, 4, rng)
+	var inner_z := DEPTH / 2.0 - WALL / 2.0
+	var inner_x := X_MAX - WALL / 2.0
+	var dark := Color(0.08, 0.06, 0.04)
+	# Above the bunks: a sign, and the days someone counted on the wall
+	Props.box(self, Vector3(2.2, 0.3, 0.04), Vector3(17.5, 2.7, -inner_z + 0.02), Props.mat(Props.SAFETY_YELLOW, 0.6))
+	Props.text(self, "ELF QUARTERS", 48, dark, Vector3(17.5, 2.7, -inner_z + 0.045), 0.004, true)
+	Props.text(self, "IIII IIII IIII IIII IIII IIII\nIIII IIII IIII IIII IIII II", 28, Color(0.36, 0.36, 0.34),
+		Vector3(12.0, 2.5, -inner_z + 0.005), 0.004, true)
+	# The quota board, on the right wall
+	Props.box(self, Vector3(0.04, 1.4, 2.2), Vector3(inner_x - 0.02, 2.3, 8.6), Props.mat(Color(0.07, 0.09, 0.08), 0.9))
+	Props.text(self, "DAILY QUOTA: 10 000 CUBES\nTODAY: 9 412\n\nNO TALKING\nNO STOPPING\nNO LEAVING", 32,
+		Color(0.85, 0.85, 0.8), Vector3(inner_x - 0.045, 2.3, 8.6), 0.0035, true, Vector3(0, -90, 0))
+
+
 # --- The front left corner -----------------------------------------------------------------
 
 func _build_corner() -> void:
@@ -665,11 +734,11 @@ func _build_corner() -> void:
 	_fire_light = fire["light"]
 	_flames = fire["flames"]
 	# Lockers against the left wall (the concrete band sticks out 4 cm)
-	var x := -WIDTH / 2.0 + WALL / 2.0 + 0.04 + 0.25
+	var x := X_MIN + WALL / 2.0 + 0.04 + 0.25
 	Props.locker(self, Vector3(x, FLOOR, 0.7), 90.0, "39")
 	Props.locker(self, Vector3(x, FLOOR, 1.32), 90.0, "40")
 	Props.locker(self, Vector3(x, FLOOR, 1.94), 90.0, "41", true)
-	_build_poster(Vector3(-WIDTH / 2.0 + WALL / 2.0, 1.9, 3.2), 90.0)
+	_build_poster(Vector3(X_MIN + WALL / 2.0, 1.9, 3.2), 90.0)
 	_build_clock(Vector3(-4.5, 3.4, DEPTH / 2.0 - WALL / 2.0), 180.0)
 
 
@@ -719,7 +788,7 @@ func _build_poster(pos: Vector3, rot_y: float) -> void:
 
 func _build_signs() -> void:
 	var inner_z := DEPTH / 2.0 - WALL / 2.0
-	var inner_x := WIDTH / 2.0 - WALL / 2.0
+	var left_x := X_MIN + WALL / 2.0
 	var dark := Color(0.08, 0.06, 0.04)
 	var yellow := Props.mat(Props.SAFETY_YELLOW, 0.6)
 	# EXIT, glowing green above the door (facing the inside)
@@ -739,15 +808,15 @@ func _build_signs() -> void:
 	_counter = Props.text(self, "", 48, Color(1.0, 0.15, 0.08), Vector3(0, 3.78, -inner_z + 0.055), 0.004)
 	Props.text(self, "SANTA IS WATCHING", 96, Color(0.42, 0.03, 0.03), Vector3(0, 4.5, -inner_z + 0.005), 0.0045, true)
 	# Above the left hatch: TO SANTA, and its red beacon
-	Props.box(self, Vector3(0.04, 0.3, 1.4), Vector3(-inner_x + 0.02, 3.2, STATION_TOP.z), yellow)
-	Props.text(self, "TO SANTA", 48, dark, Vector3(-inner_x + 0.045, 3.2, STATION_TOP.z), 0.004, true, Vector3(0, 90, 0))
+	Props.box(self, Vector3(0.04, 0.3, 1.4), Vector3(left_x + 0.02, 3.2, STATION_TOP.z), yellow)
+	Props.text(self, "TO SANTA", 48, dark, Vector3(left_x + 0.045, 3.2, STATION_TOP.z), 0.004, true, Vector3(0, 90, 0))
 	_beacon = Props.glow(Color(1.0, 0.1, 0.05), 0.3, true)
-	Props.sphere(self, 0.1, Vector3(-inner_x + 0.1, 3.62, STATION_TOP.z), _beacon)
+	Props.sphere(self, 0.1, Vector3(left_x + 0.1, 3.62, STATION_TOP.z), _beacon)
 	_beacon_light = OmniLight3D.new()
 	_beacon_light.light_color = Color(1.0, 0.1, 0.05)
 	_beacon_light.light_energy = 0.0
 	_beacon_light.omni_range = 6.0
-	_beacon_light.position = Vector3(-inner_x + 0.5, 3.6, STATION_TOP.z)
+	_beacon_light.position = Vector3(left_x + 0.5, 3.6, STATION_TOP.z)
 	add_child(_beacon_light)
 
 
@@ -780,7 +849,7 @@ func _build_exterior() -> void:
 		Props.solid_cylinder(self, 0.1, 1.0, Vector3(x, 0.5, outer_z + 0.45))
 	# The sheds behind the two hatches
 	_annex(Vector3(0, 0, -outer_z), 180.0)
-	_annex(Vector3(-WIDTH / 2.0 - WALL / 2.0, 0, STATION_TOP.z), -90.0)
+	_annex(Vector3(X_MIN - WALL / 2.0, 0, STATION_TOP.z), -90.0)
 
 
 ## A small dark shed against the outside of a wall (pos: on the wall's outer face),
