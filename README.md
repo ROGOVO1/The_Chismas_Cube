@@ -60,8 +60,10 @@ Ordering a new cube while one is still waiting on the station throws that one in
 ## The elves
 
 Seven elves work on their side of the warehouse, with a very simple mind. Each one picks
-a free place for its next job, walks there along the aisles (waiting a moment when
-another elf is in the way), does the job for a while, then picks again:
+a free place for its next job, hurries there along the aisles (waiting a moment when
+another elf is in the way), does the job for a while, then picks again. They walk where
+they look: their eyes turn into the next aisle before a corner, their body follows, and
+they turn on the spot before setting off.
 
 - **work** at a workbench, hammering at broken cubes;
 - **fetch a present** from a pallet and put it away on the rack by the right wall;
@@ -72,6 +74,10 @@ Come close and they stop whatever they are doing... and stare at you. Stand in a
 way and it waits. Look at one and press **E** to talk to it: it will answer, more or less.
 The more Santa's letters get strange, the further away they notice you, the longer they
 stare, the more they whisper, and in the end their eyes glow.
+
+Their mind is cheap: the crew moves them all in one loop, they look around only a few
+times a second, the ways between the aisles are worked out once at the start, and their
+bodies are only animated while they are on screen (every other frame when far away).
 
 ## Controls
 

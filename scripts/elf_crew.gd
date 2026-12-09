@@ -8,6 +8,10 @@ extends Node3D
 ## there along the aisles, does the job for a while, then picks again. Carrying a
 ## present, it always goes to put it away. And whatever it is doing, if the player
 ## comes close, it stops... and stares.
+##
+## The crew moves all of them in one go, on every frame: what they all need to know
+## (where the player is, how late it is) is worked out once for all of them, and the
+## shortest ways between the crossings are worked out once, at the start.
 
 enum Task { WORK, REST, WARM, PICK, DROP }
 
@@ -58,20 +62,15 @@ var elves: Array[Elf] = []
 ## The places: {"pos", "face" (the point the elf faces there), "task", "via" (its crossing)}
 var _spots: Array[Dictionary] = []
 var _taken: Array = []  ## the elf at (or going to) each place, or null
-var _links: Array = []  ## for each crossing, the crossings it is linked to
+## The way between two crossings: _hop[a * NODES.size() + b] is the crossing to go to
+## next, from a, to get to b.
+var _hop := PackedInt32Array()
 var _rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
 	_rng.seed = 4141
-	_links.resize(NODES.size())
-	for i in NODES.size():
-		_links[i] = []
-	for l in LINKS:
-		var a: int = l[0]
-		var b: int = l[1]
-		_links[a].append(b)
-		_links[b].append(a)
+	_make_ways()
 	_make_spots()
 	# The elves start at random places: most of them working, a few resting
 	var tasks := [Task.WORK, Task.WORK, Task.WORK, Task.WORK, Task.REST, Task.WORK, Task.WARM]
@@ -90,6 +89,17 @@ func _ready() -> void:
 		elves.append(elf)
 		_taken[spot] = elf
 		elf.start(spot, _spots[spot]["face"])
+
+
+func _process(delta: float) -> void:
+	# What all the elves need to know, worked out once for all of them
+	var dread := GameState.dread()
+	var target := watcher()
+	var seen := target != null
+	var eye := to_local(target.global_position) if seen else Vector3.ZERO
+	var frame := Engine.get_process_frames()
+	for elf in elves:
+		elf.tick(delta, dread, seen, eye, frame)
 
 
 # --- What the elves ask -----------------------------------------------------------------
@@ -129,22 +139,23 @@ func elf_ahead(elf: Elf, dir: Vector3) -> bool:
 			continue
 		var v := other.position - elf.position
 		v.y = 0.0
-		var d := v.length()
-		if d < 0.75 and d > 0.001 and dir.dot(v / d) > 0.6:
+		var d2 := v.length_squared()
+		if d2 < 0.72 and d2 > 0.000001 and dir.dot(v) > 0.6 * sqrt(d2):  # 0.85 m ahead
 			return true
 	return false
 
 
 ## The elf the player is looking at, close enough to talk to (or null).
 func elf_in_sight(player: Player) -> Elf:
+	var eye := player.camera.global_position
 	var best: Elf = null
-	var best_d := 2.4
+	var best_d2 := 2.4 * 2.4
 	for elf in elves:
 		var head := elf.head_point()
-		var d := player.camera.global_position.distance_to(head)
-		if d < best_d and player.aims_at_point(head, 0.35, 2.6):
+		var d2 := eye.distance_squared_to(head)
+		if d2 < best_d2 and player.aims_at_point(head, 0.35, 2.6):
 			best = elf
-			best_d = d
+			best_d2 = d2
 	return best
 
 
@@ -190,59 +201,60 @@ func _add_spot(pos: Vector3, face: Vector3, task: Task) -> void:
 	_taken.append(null)
 
 
-## A free place for this job, at random (-1 if there is none).
+## A free place for this job, at random (-1 if there is none). Each free place has
+## the same chance: the k-th one found replaces the pick with a chance of 1 in k.
 func _free_spot(task: Task) -> int:
-	var free: Array[int] = []
+	var pick := -1
+	var found := 0
 	for i in _spots.size():
 		if _spots[i]["task"] == task and _taken[i] == null:
-			free.append(i)
-	if free.is_empty():
-		return -1
-	return free[_rng.randi() % free.size()]
+			found += 1
+			if _rng.randi() % found == 0:
+				pick = i
+	return pick
 
 
 ## The way from one place to another: to the first place's crossing, along the
 ## aisles (the shortest way), then from the last crossing to the place.
 func _route(from_spot: int, to_spot: int) -> Array[Vector3]:
-	var a: int = _spots[from_spot]["via"]
+	var n: int = _spots[from_spot]["via"]
 	var b: int = _spots[to_spot]["via"]
 	var path: Array[Vector3] = []
-	for n in _shortest(a, b):
+	path.append(NODES[n])
+	while n != b:
+		n = _hop[n * NODES.size() + b]
+		if n < 0:
+			break  # no way (cannot happen: all the crossings are linked)
 		path.append(NODES[n])
 	path.append(_spots[to_spot]["pos"])
 	return path
 
 
-## Dijkstra, on a dozen crossings.
-func _shortest(a: int, b: int) -> Array[int]:
-	var dist: Array[float] = []
-	var prev: Array[int] = []
-	var done: Array[bool] = []
-	for i in NODES.size():
-		dist.append(INF)
-		prev.append(-1)
-		done.append(false)
-	dist[a] = 0.0
-	while true:
-		var u := -1
-		for i in NODES.size():
-			if not done[i] and dist[i] < INF and (u < 0 or dist[i] < dist[u]):
-				u = i
-		if u < 0 or u == b:
-			break
-		done[u] = true
-		var pu: Vector3 = NODES[u]
-		for v: int in _links[u]:
-			var pv: Vector3 = NODES[v]
-			var alt := dist[u] + pu.distance_to(pv)
-			if alt < dist[v]:
-				dist[v] = alt
-				prev[v] = u
-	var route: Array[int] = []
-	var n := b
-	while n >= 0:
-		route.push_front(n)
-		if n == a:
-			break
-		n = prev[n]
-	return route
+## The shortest ways between all the crossings, once and for all (Floyd-Warshall, on
+## a dozen crossings).
+func _make_ways() -> void:
+	var count := NODES.size()
+	var dist := PackedFloat32Array()
+	dist.resize(count * count)
+	dist.fill(INF)
+	_hop.resize(count * count)
+	_hop.fill(-1)
+	for i in count:
+		dist[i * count + i] = 0.0
+		_hop[i * count + i] = i
+	for l in LINKS:
+		var a: int = l[0]
+		var b: int = l[1]
+		var pa: Vector3 = NODES[a]
+		var pb: Vector3 = NODES[b]
+		dist[a * count + b] = pa.distance_to(pb)
+		dist[b * count + a] = pa.distance_to(pb)
+		_hop[a * count + b] = b
+		_hop[b * count + a] = a
+	for k in count:
+		for i in count:
+			for j in count:
+				var through := dist[i * count + k] + dist[k * count + j]
+				if through < dist[i * count + j]:
+					dist[i * count + j] = through
+					_hop[i * count + j] = _hop[i * count + k]

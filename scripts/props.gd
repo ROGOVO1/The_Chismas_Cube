@@ -138,6 +138,12 @@ static func _instance(parent: Node3D, mesh: Mesh, pos: Vector3, material: Materi
 	return mi
 
 
+## No shadow from this: a detail too small for its shadow to be worth drawing.
+static func no_shadow(mi: MeshInstance3D) -> MeshInstance3D:
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
+
+
 ## A flat convex polygon, from its corners in order (cut-out windows...).
 static func polygon(parent: Node3D, points: PackedVector3Array, material: Material) -> MeshInstance3D:
 	var st := SurfaceTool.new()
@@ -1049,24 +1055,24 @@ static func elf(parent: Node3D, pos: Vector3, tunic: Color, hat: Color, present:
 		var hip := group(g, Vector3(side * 0.08, 0.5, 0))
 		cylinder(hip, 0.045, 0.04, 0.44, Vector3(0, -0.24, 0), tights, Vector3.ZERO, 8)
 		box(hip, Vector3(0.09, 0.06, 0.16), Vector3(0, -0.47, 0.03), shoe)
-		cylinder(hip, 0.0, 0.032, 0.12, Vector3(0, -0.45, 0.16), shoe, Vector3(70, 0, 0), 6)
+		no_shadow(cylinder(hip, 0.0, 0.032, 0.12, Vector3(0, -0.45, 0.16), shoe, Vector3(70, 0, 0), 6))
 		legs.append(hip)
 	# The body bobs as it walks: tunic, belt, buckle, fur collar, arms and head
 	var body := group(g, Vector3.ZERO)
 	cylinder(body, 0.13, 0.2, 0.42, Vector3(0, 0.7, 0), cloth, Vector3.ZERO, 12)
 	cylinder(body, 0.186, 0.186, 0.05, Vector3(0, 0.62, 0), mat(Color(0.1, 0.07, 0.05), 0.6), Vector3.ZERO, 12)
-	box(body, Vector3(0.07, 0.055, 0.02), Vector3(0, 0.62, 0.19), mat(GOLD, 0.3, 0.8))
+	no_shadow(box(body, Vector3(0.07, 0.055, 0.02), Vector3(0, 0.62, 0.19), mat(GOLD, 0.3, 0.8)))
 	torus(body, 0.09, 0.15, Vector3(0, 0.91, 0), white)
 	var arms: Array[Node3D] = []
 	for side in [-1, 1]:
 		var shoulder := group(body, Vector3(side * 0.17, 0.86, 0))
 		cylinder(shoulder, 0.045, 0.055, 0.34, Vector3(0, -0.17, 0), cloth, Vector3.ZERO, 8)
-		sphere(shoulder, 0.045, Vector3(0, -0.36, 0), skin)
+		no_shadow(sphere(shoulder, 0.045, Vector3(0, -0.36, 0), skin))
 		arms.append(shoulder)
 	var head := group(body, Vector3(0, 0.93, 0))
 	sphere(head, 0.13, Vector3(0, 0.13, 0), skin)
 	for side in [-1, 1]:  # pointy ears
-		cylinder(head, 0.0, 0.035, 0.14, Vector3(side * 0.16, 0.15, -0.01), skin, Vector3(0, 0, -side * 75), 6)
+		no_shadow(cylinder(head, 0.0, 0.035, 0.14, Vector3(side * 0.16, 0.15, -0.01), skin, Vector3(0, 0, -side * 75), 6))
 	var eyes := StandardMaterial3D.new()
 	eyes.albedo_color = Color(0.02, 0.02, 0.02)
 	eyes.roughness = 0.2
@@ -1074,15 +1080,15 @@ static func elf(parent: Node3D, pos: Vector3, tunic: Color, hat: Color, present:
 	eyes.emission = Color(1.0, 0.1, 0.05)
 	eyes.emission_energy_multiplier = 0.0
 	for side in [-1, 1]:
-		sphere(head, 0.026, Vector3(side * 0.045, 0.15, 0.113), eyes)
-	sphere(head, 0.024, Vector3(0, 0.115, 0.128), mat(Color(0.82, 0.6, 0.56), 0.7))  # nose
-	box(head, Vector3(0.07, 0.008, 0.01), Vector3(0, 0.075, 0.118), mat(Color(0.25, 0.08, 0.08), 0.8))  # a thin smile
+		no_shadow(sphere(head, 0.026, Vector3(side * 0.045, 0.15, 0.113), eyes))
+	no_shadow(sphere(head, 0.024, Vector3(0, 0.115, 0.128), mat(Color(0.82, 0.6, 0.56), 0.7)))  # nose
+	no_shadow(box(head, Vector3(0.07, 0.008, 0.01), Vector3(0, 0.075, 0.118), mat(Color(0.25, 0.08, 0.08), 0.8)))  # a thin smile
 	# The hat, tilted back, with its fur brim and its pompom
 	var hat_g := group(head, Vector3(0, 0.21, 0.01))
 	hat_g.rotation_degrees.x = -15.0
 	cylinder(hat_g, 0.0, 0.135, 0.32, Vector3(0, 0.15, 0), mat(hat, 0.9), Vector3.ZERO, 12)
 	torus(hat_g, 0.11, 0.15, Vector3.ZERO, white)
-	sphere(hat_g, 0.04, Vector3(0, 0.31, 0), white)
+	no_shadow(sphere(hat_g, 0.04, Vector3(0, 0.31, 0), white))
 	# A present, held in both hands (shown only while it carries one)
 	var held := group(body, Vector3(0, 0.58, 0.3))
 	gift(held, Vector3.ZERO, Vector3(0.3, 0.22, 0.24), present)
