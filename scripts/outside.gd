@@ -7,6 +7,8 @@ extends Node3D
 
 const AREA := 70.0  ## The world goes from -AREA to +AREA (invisible walls surround it)
 const TREE_COUNT := 230
+const FOREST_CELL := 35.0  ## m: the forest is drawn in squares this big (the ones out of sight are skipped)
+const SNOW_HIDDEN := 9.0   ## m: deeper than this in the warehouse, the snow outside cannot be seen
 const POND := Vector3(14.0, 0, 48.0)
 const HAT_POS := Vector3(-8.5, 0, 46.0)
 const TRACKS_FROM := Vector3(-2.1, 0, 40.0)
@@ -28,11 +30,25 @@ func _ready() -> void:
 	_build_trees()
 	_build_bounds()
 	_build_snow()
+	Optimize.world(self)  # thousands of little pieces -> a few big meshes
 
 
 func _process(_delta: float) -> void:
-	if follow_target:
-		snow.global_position = follow_target.global_position + Vector3(0, 14, 0)
+	if follow_target == null:
+		return
+	var p := follow_target.global_position
+	snow.global_position = p + Vector3(0, 14, 0)
+	# Deep in the warehouse, the snow outside cannot be seen: it stops falling (and
+	# costs nothing). Back near the door, it falls again at once (as if it never stopped).
+	var from_door := Vector2(p.x, p.z - Warehouse.DEPTH / 2.0).length()
+	var hidden := Warehouse.contains(p) and from_door > (SNOW_HIDDEN - 2.0 if not snow.visible else SNOW_HIDDEN)
+	if hidden and snow.visible:
+		snow.visible = false
+		snow.emitting = false
+	elif not hidden and not snow.visible:
+		snow.visible = true
+		snow.restart()
+		snow.emitting = true
 
 
 func _build_ground() -> void:
@@ -251,8 +267,9 @@ func _build_lost_hat() -> void:
 					Props.mat(colors[crng.randi() % colors.size()], 0.4))
 
 
-## A forest of snowy pine trees. MultiMeshes are used: each part (trunk, tiers,
-## snow) is drawn at once for all the trees.
+## A forest of snowy pine trees. MultiMeshes are used: the tree is made of three
+## meshes (bark, needles, snow), each drawn at once for all the trees of a square of
+## the forest. The squares out of sight are not drawn.
 func _build_trees() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 2412
@@ -313,18 +330,34 @@ func _build_trees() -> void:
 		var cap_h := h * 0.45
 		parts.append([_cyl(0.0, r / h * cap_h * 1.12, cap_h), Vector3(0, apex + 0.04 - cap_h / 2.0, 0), snow])
 
+	# One mesh per material (the trunk, the three tiers, the three snow caps)
+	var models := {}  # material -> [[mesh, transform], ...]
 	for part in parts:
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = part[0]
-		mm.instance_count = trees.size()
-		var local := Transform3D(Basis(), part[1])
-		for i in trees.size():
-			mm.set_instance_transform(i, trees[i] * local)
-		var mmi := MultiMeshInstance3D.new()
-		mmi.multimesh = mm
-		mmi.material_override = part[2]
-		add_child(mmi)
+		var material: Material = part[2]
+		if not models.has(material):
+			models[material] = []
+		(models[material] as Array).append([part[0], Transform3D(Basis(), part[1])])
+	# The trees of each square of the forest
+	var squares := {}  # Vector2i -> Array[Transform3D]
+	for t in trees:
+		var key := Vector2i(floori(t.origin.x / FOREST_CELL), floori(t.origin.z / FOREST_CELL))
+		if not squares.has(key):
+			squares[key] = []
+		(squares[key] as Array).append(t)
+	for material: Material in models:
+		var mesh := Optimize.combine(models[material])
+		for key: Vector2i in squares:
+			var here: Array = squares[key]
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.mesh = mesh
+			mm.instance_count = here.size()
+			for i in here.size():
+				mm.set_instance_transform(i, here[i])
+			var mmi := MultiMeshInstance3D.new()
+			mmi.multimesh = mm
+			mmi.material_override = material
+			add_child(mmi)
 
 	# Trunk collisions (so nobody walks through the trees)
 	var body := StaticBody3D.new()

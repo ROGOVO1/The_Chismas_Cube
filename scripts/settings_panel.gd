@@ -26,6 +26,7 @@ func _ready() -> void:
 	_add_slider(vbox, "Music", "music_volume", 0.0, 1.0, 0.05, true)
 	_add_slider(vbox, "Brightness", "brightness", 0.6, 1.6, 0.05, true)
 	_add_slider(vbox, "Mouse sensitivity", "mouse_sensitivity", 0.3, 2.0, 0.05, true)
+	_add_choice(vbox, "Graphics", "quality", ["Low", "Medium", "High"])
 
 	var fs_row := HBoxContainer.new()
 	vbox.add_child(fs_row)
@@ -79,6 +80,25 @@ func _add_slider(parent: Control, text: String, key: String, min_v: float, max_v
 	slider.value_changed.connect(func(v: float):
 		update_text.call(v)
 		Settings.set_value(key, v))
+
+
+## A row of buttons, only one of them pressed (the value is its number).
+func _add_choice(parent: Control, text: String, key: String, names: Array) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	parent.add_child(row)
+	var l := UIStyle.label(text, 22)
+	l.custom_minimum_size.x = 240
+	row.add_child(l)
+	var group := ButtonGroup.new()
+	for i in names.size():
+		var b := UIStyle.button(names[i], 20, Vector2(104, 40))
+		b.toggle_mode = true
+		b.button_group = group
+		b.focus_mode = Control.FOCUS_NONE
+		b.button_pressed = int(Settings.get(key)) == i
+		b.pressed.connect(func(): Settings.set_value(key, i))
+		row.add_child(b)
 
 
 ## Erasing takes two clicks, to avoid accidents.

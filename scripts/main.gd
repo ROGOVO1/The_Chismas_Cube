@@ -40,6 +40,7 @@ var outside: Outside
 var gate: Gate
 var arrival: Arrival
 var env: Environment
+var sun: DirectionalLight3D
 var solve_camera: Camera3D
 
 var cube: RubikCube
@@ -209,6 +210,20 @@ func _on_code_submitted(entry: String) -> void:
 func _apply_settings() -> void:
 	env.adjustment_enabled = true
 	env.adjustment_brightness = Settings.brightness
+	# Graphics quality (the rest, shared with the menu, is in settings.gd)
+	env.ssao_enabled = Settings.quality == Settings.Quality.HIGH
+	env.glow_enabled = Settings.quality != Settings.Quality.LOW
+	_update_sun_shadows()
+
+
+## The sun's shadows: 4 cascades outside, only 2 inside the warehouse (there, they just
+## stop the sun from shining through the roof) or at lower quality.
+func _update_sun_shadows() -> void:
+	var fine := Settings.quality == Settings.Quality.HIGH and _inside < 0.5
+	var cascades := DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if fine \
+		else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	if sun.directional_shadow_mode != cascades:
+		sun.directional_shadow_mode = cascades
 
 
 # --- Sky, light -------------------------------------------------------------------
@@ -239,7 +254,7 @@ func _build_environment() -> void:
 	world_env.environment = env
 	add_child(world_env)
 
-	var sun := DirectionalLight3D.new()
+	sun = DirectionalLight3D.new()
 	sun.light_color = Color(1.0, 0.95, 0.88)
 	sun.light_energy = 1.1
 	sun.rotation_degrees = Vector3(-35, -40, 0)
@@ -253,6 +268,7 @@ func _build_environment() -> void:
 func _update_atmosphere(delta: float) -> void:
 	var inside_now := player.is_inside() and mode != Mode.CUTSCENE
 	_inside = move_toward(_inside, 1.0 if inside_now else 0.0, delta * 1.2)
+	_update_sun_shadows()
 	var t := smoothstep(0.0, 1.0, _inside)
 	env.fog_light_color = OUTSIDE_FOG.lerp(INSIDE_FOG, t)
 	env.fog_density = lerpf(0.012, 0.03, t)

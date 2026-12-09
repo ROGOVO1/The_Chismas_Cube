@@ -115,6 +115,9 @@ var _fire_light: OmniLight3D
 var _flames: Array = []
 var _chains: Array[Node3D] = []
 var _fans: Array[Dictionary] = []
+var _tint := Color.BLACK             ## the color the lamps were last given
+var _garland_on: Array[int] = []     ## each garland color: -1 unknown, 0 off, 1 on
+var _garland_red := -1               ## the garland turned red? (-1: unknown)
 var crew: ElfCrew  ## The elves
 var _time := 0.0
 
@@ -138,6 +141,9 @@ func _ready() -> void:
 	_build_darkness()
 	set_station_state(StationState.EMPTY)
 	Sound.make_3d("fire", self, BURN_BARREL + Vector3(0, 0.9, 0), -4.0, 1.5, 12.0)
+	# Thousands of little pieces -> a few big meshes. What is inside the walls and what
+	# is outside are kept apart: the walls hide one from the other.
+	Optimize.world(self, func(p: Vector3) -> int: return 1 if contains(p) else 0)
 	crew = ElfCrew.new()
 	add_child(crew)
 
@@ -306,6 +312,10 @@ func _wall_piece(g: Node3D, u0: float, u1: float, y0: float, y1: float, material
 	var pos := Vector3((u0 + u1) / 2.0, (y0 + y1) / 2.0, 0)
 	Props.box(g, size, pos, material)
 	Props.solid_box(g, size, pos)
+	# What is behind it is not drawn (a little smaller and thinner than the wall, so it
+	# never hides what stands against it)
+	if size.x > 0.3 and size.y > 0.3:
+		Props.occluder(g, Vector3(size.x - 0.1, size.y - 0.1, WALL * 0.5), pos)
 	# A concrete band along the bottom, inside
 	var a := maxf(u0, -band_limit)
 	var b := minf(u1, band_limit)
@@ -335,7 +345,7 @@ func _strip_curtain(g: Node3D, u: float) -> Array:
 	var strip_w := (HATCH_WIDTH - 0.02 * (n - 1)) / n
 	var pivots := []
 	for i in n:
-		var p := Props.group(g, Vector3(u - HATCH_WIDTH / 2.0 + strip_w / 2.0 + i * (strip_w + 0.02), HATCH_HEIGHT, 0))
+		var p := Optimize.moving(Props.group(g, Vector3(u - HATCH_WIDTH / 2.0 + strip_w / 2.0 + i * (strip_w + 0.02), HATCH_HEIGHT, 0)))
 		Props.box(p, Vector3(strip_w, length, 0.012), Vector3(0, -length / 2.0, 0), rubber)
 		pivots.append(p)
 	# The bar they hang from
@@ -349,6 +359,7 @@ func _build_shutter(g: Node3D, u: float) -> void:
 	var slats := Props.mat(Color(0.3, 0.32, 0.34), 0.5, 0.5)
 	var h := DOOR_HEIGHT - SHUTTER_BOTTOM
 	Props.box(g, Vector3(DOOR_WIDTH, h, 0.05), Vector3(u, SHUTTER_BOTTOM + h / 2.0, 0), slats)
+	Props.occluder(g, Vector3(DOOR_WIDTH - 0.1, h - 0.1, 0.02), Vector3(u, SHUTTER_BOTTOM + h / 2.0, 0))
 	var groove := Props.mat(Color(0.2, 0.21, 0.22), 0.6, 0.5)
 	var y := SHUTTER_BOTTOM + 0.15
 	while y < DOOR_HEIGHT - 0.05:
@@ -448,6 +459,7 @@ func _build_garland() -> void:
 	for c in [Color.RED, Color.GREEN, Color.GOLD, Color.DODGER_BLUE]:
 		_garland.append(Props.glow(c, 2.5, true))
 		_garland_colors.append(c)
+		_garland_on.append(-1)
 	var dead := Props.mat(Color(0.3, 0.3, 0.3), 0.4)
 	var socket := Props.mat(Color(0.05, 0.2, 0.08))
 	var wire := Props.mat(Color(0.04, 0.12, 0.05))
@@ -512,7 +524,7 @@ func _build_fan(pos: Vector3, rot_y: float, size: float, kind: int) -> void:
 	Props.cylinder(g, 0.1, 0.1, 0.16, Vector3(0, 0, 0.12), motor, Vector3(90, 0, 0), 16)
 	Props.cylinder(g, 0.03, 0.03, 0.08, Vector3(0, 0, 0.23), steel, Vector3(90, 0, 0), 8)
 	# The blades turn around local Z
-	var pivot := Props.group(g, Vector3(0, 0, 0.27))
+	var pivot := Optimize.moving(Props.group(g, Vector3(0, 0, 0.27)))
 	var blade := Props.mat(Color(0.34, 0.32, 0.29), 0.6, 0.5)
 	var length := inner - 0.16
 	for i in 4:
@@ -614,7 +626,8 @@ func _belt(start: Vector3, rot_y: float, length: float, width: float, wall_at: f
 	var cleats: Array[Node3D] = []
 	var count := int(length / 0.55)
 	for i in count:
-		cleats.append(Props.box(g, Vector3(width - 0.04, 0.012, 0.05), Vector3(0, BELT_TOP + 0.006, i * length / count), cleat_mat))
+		cleats.append(Optimize.keep(Props.box(g, Vector3(width - 0.04, 0.012, 0.05),
+			Vector3(0, BELT_TOP + 0.006, i * length / count), cleat_mat)))
 	Props.solid_box(g, Vector3(width + 0.16, BELT_TOP + 0.05, length), Vector3(0, (BELT_TOP + 0.05) / 2.0, length / 2.0))
 	var sound := _sound_player("conveyor", g, Vector3(0, 0.8, length / 2.0), -6.0)
 	return {"cleats": cleats, "length": length, "running": false, "offset": 0.0, "sound": sound}
@@ -894,11 +907,17 @@ func _process(delta: float) -> void:
 	_update_fans(delta, dread)
 	_update_station()
 	_update_screen(delta, dread)
-	# The garland blinks (and turns red when Santa starts acting strange...)
+	# The garland blinks (and turns red when Santa starts acting strange...). Only
+	# what changed is sent to the renderer.
+	var red := 1 if dread > 0.5 else 0
 	for i in _garland.size():
-		var on := fmod(_time * 1.5 + i * 0.5, 2.0) > 0.5
-		_garland[i].emission = Color(0.8, 0, 0) if dread > 0.5 else _garland_colors[i]
-		_garland[i].emission_energy_multiplier = 2.5 if on else 0.3
+		var on := 1 if fmod(_time * 1.5 + i * 0.5, 2.0) > 0.5 else 0
+		if red != _garland_red:
+			_garland[i].emission = Color(0.8, 0, 0) if red == 1 else _garland_colors[i]
+		if on != _garland_on[i]:
+			_garland_on[i] = on
+			_garland[i].emission_energy_multiplier = 2.5 if on == 1 else 0.3
+	_garland_red = red
 	# The fire crackles
 	_fire_light.light_energy = 1.6 + sin(_time * 13.0) * 0.25 + _rng.randf() * 0.4
 	for i in _flames.size():
@@ -928,6 +947,8 @@ func _process(delta: float) -> void:
 ## glitch, and their light turns red.
 func _update_lamps(delta: float, dread: float) -> void:
 	var tint := LAMP_WARM.lerp(LAMP_RED, clampf((dread - 0.3) / 0.7, 0.0, 1.0) * 0.8)
+	var retint := not tint.is_equal_approx(_tint)
+	_tint = tint
 	for lamp in _lamps:
 		var flickery: bool = lamp["kind"] == 1
 		var next: float = lamp["next"] - delta
@@ -947,10 +968,14 @@ func _update_lamps(delta: float, dread: float) -> void:
 		var on := glitch <= 0.0 or _rng.randf() > 0.55
 		var light: SpotLight3D = lamp["light"]
 		var bulb: StandardMaterial3D = lamp["bulb"]
-		light.light_energy = lamp["energy"] * (1.0 if on else 0.04)
-		light.light_color = tint
-		bulb.emission = tint
-		bulb.emission_energy_multiplier = 5.0 if on else 0.2
+		# (Only what changed is sent to the renderer)
+		if on != lamp.get("on", not on):
+			lamp["on"] = on
+			light.light_energy = lamp["energy"] * (1.0 if on else 0.04)
+			bulb.emission_energy_multiplier = 5.0 if on else 0.2
+		if retint:
+			light.light_color = tint
+			bulb.emission = tint
 
 
 ## The fans turn, and their drone follows their speed. The dying one stops now and

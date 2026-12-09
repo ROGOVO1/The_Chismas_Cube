@@ -54,6 +54,7 @@ func _ready() -> void:
 	_build_lights()
 	_build_camera()
 	_build_booth()
+	Optimize.world(self)  # thousands of little pieces -> a few big meshes
 
 
 # --- What the elf can do here ----------------------------------------------------
@@ -179,7 +180,7 @@ func _build_gate() -> void:
 
 ## A wrought-iron leaf. side = -1: the left leaf (hinge at x = -1.55).
 func _build_leaf(side: int) -> Node3D:
-	var pivot := Props.group(self, Vector3(side * HALF_OPENING, 0, Z))
+	var pivot := Optimize.moving(Props.group(self, Vector3(side * HALF_OPENING, 0, Z)))  # it swings open
 	var dir := -side  # the leaf goes from its hinge toward the middle
 	var length := HALF_OPENING - 0.02
 	var iron := Props.mat(Color(0.08, 0.08, 0.1), 0.5, 0.6)
@@ -240,7 +241,7 @@ func _build_mat() -> void:
 	text.position = Vector3(0, 0.032, 0)
 	note.add_child(text)
 
-	_mat = Props.group(self, MAT_POS)
+	_mat = Optimize.moving(Props.group(self, MAT_POS))  # it gets pushed aside
 	Props.box(_mat, MAT_SIZE, Vector3(0, 0.02 + MAT_SIZE.y / 2.0, 0), Props.mat(Color(0.45, 0.12, 0.1), 1.0))
 	var welcome := Label3D.new()
 	welcome.text = "WELCOME"
@@ -291,9 +292,9 @@ func _build_camera() -> void:
 	var outer := -PILLAR_X - 0.25  # outer face of the left pillar
 	var mount := Vector3(outer - 0.32, 2.3, Z)
 	Props.limb(self, Vector3(outer, 2.3, Z), mount, 0.02, metal)
-	_cam_pivot = Props.group(self, mount, 180.0)  # at rest, it looks at the road
+	_cam_pivot = Optimize.moving(Props.group(self, mount, 180.0))  # at rest, it looks at the road
 	Props.sphere(_cam_pivot, 0.04, Vector3.ZERO, metal)
-	_cam_tilt = Props.group(_cam_pivot, Vector3.ZERO)
+	_cam_tilt = Optimize.moving(Props.group(_cam_pivot, Vector3.ZERO))
 	_cam_tilt.rotation.x = -0.25
 	Props.box(_cam_tilt, Vector3(0.12, 0.1, 0.24), Vector3(0, -0.085, -0.1), Props.mat(Color(0.9, 0.9, 0.88), 0.5))
 	Props.cylinder(_cam_tilt, 0.035, 0.035, 0.03, Vector3(0, -0.085, -0.23), Props.mat(Color(0.02, 0.02, 0.05), 0.1, 0.5),
@@ -313,7 +314,7 @@ func _build_booth() -> void:
 	Props.box(g, Vector3(1.02, 0.72, 0.02), Vector3(0, 1.4, 0.905), Props.mat(Color(0.95, 0.93, 0.88), 0.6))
 	Props.box(g, Vector3(0.9, 0.6, 0.02), Vector3(0, 1.4, 0.92), Props.glow(Color(1.0, 0.8, 0.45), 1.6))
 	# A silhouette behind the glass (only seen from far away)
-	_guard = Props.group(g, Vector3(0.1, 0, 0.937))
+	_guard = Optimize.moving(Props.group(g, Vector3(0.1, 0, 0.937)))  # shown and hidden
 	var shadow := Props.mat(Color(0.03, 0.02, 0.02), 1.0)
 	Props.sphere(_guard, 0.11, Vector3(0, 1.43, 0), shadow, Vector3(1.0, 1.2, 0.05))
 	Props.sphere(_guard, 0.22, Vector3(0, 1.2, 0), shadow, Vector3(1.0, 0.45, 0.03))

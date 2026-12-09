@@ -30,8 +30,8 @@ confirm).
 Once the gate is open, it is saved: the next games start inside the warehouse. "Erase save"
 plays the arrival again.
 
-In **Settings**: volume, music, brightness, mouse sensitivity, fullscreen, and erasing the
-save.
+In **Settings**: volume, music, brightness, mouse sensitivity, graphics quality (Low,
+Medium, High), fullscreen, and erasing the save.
 
 Fullscreen (**F11**) does not work while the game runs in the editor's "Game" tab: that is a
 Godot limitation. To try it, turn off the tab's *Embed Game* option, or export the game.
@@ -160,6 +160,35 @@ cube's clicks, a victory chime, sleigh bells, the cutscene's typewriter and rumb
 car's engine, its door, the creaking gate, the keypad's beeps, the sliding mat, and the
 reindeer's departure (honk, boing, zoom and a little twinkling star).
 
+## Performance
+
+The world is built in code from thousands of little boxes, cylinders and spheres. To keep
+it light (`scripts/optimize.gd`):
+
+- **Merged meshes**: once the warehouse, the yard and the outside are built, every piece
+  that never moves is melted into a few big meshes (one per material, in squares of
+  10 m), so there are far fewer draw calls. What moves (fan blades, chains, rubber strips,
+  the gate's leaves, the mat, the security camera...) is merged on its own and still moves.
+- **Frustum culling**: what is not in front of the camera is not drawn (the squares above
+  keep this working; the forest is cut into squares of 35 m for the same reason).
+- **Occlusion culling**: the walls of the warehouse and its stuck shutter hide what is
+  behind them. Inside, the outside is not drawn; outside, the inside is not drawn
+  (except what can be seen through the door and the hatches).
+- **Distance culling**: small details (bolts, cubies, grille bars...) are not drawn beyond
+  24 m, small texts beyond the distance where they could be read. What glows (bulbs,
+  screens) is always drawn: in the dark, it is seen from afar.
+- **Lights** fade out beyond 40 m, their shadows beyond 24 m. Tiny details cast no shadow,
+  nor do the fire's flames (they would make it redraw its shadows on every frame).
+  Inside, the sun's shadows use 2 cascades instead of 4.
+- **Snow**: deep inside the warehouse, the snow outside stops falling (it cannot be seen).
+- **Elves**: they look around only a few times a second, and their bodies are only
+  animated while on screen.
+- **Lamps and garland**: only what changed is sent to the renderer.
+
+**Graphics quality** (Settings): *High* has everything; *Medium* turns off ambient
+occlusion and uses 2 sun shadow cascades; *Low* also turns off the glow, uses hard,
+smaller shadows, and draws the 3D at 70 % of the resolution (scaled up with AMD FSR).
+
 ## Structure
 
 ```
@@ -181,6 +210,7 @@ scripts/elf_crew.gd     The elves' crew: aisles, places, jobs, paths
 scripts/elf.gd          One elf: walk, work, rest, carry, stare
 scripts/outside.gd      The outside (snow, forest, scenery)
 scripts/props.gd        The 3D models (racks, forklift, terminal, elves, bunk beds, car, reindeer...)
+scripts/optimize.gd     Merges still pieces into big meshes, hides far details, fades far lights
 scripts/settings.gd     The player's settings (autoload)
 scripts/settings_panel.gd  The "Settings" panel (menu and pause)
 scripts/ui_style.gd     Shared style for buttons and panels

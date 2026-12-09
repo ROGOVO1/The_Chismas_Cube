@@ -138,6 +138,19 @@ static func _instance(parent: Node3D, mesh: Mesh, pos: Vector3, material: Materi
 	return mi
 
 
+## A box that hides what is behind it from the camera (occlusion culling): what it
+## hides is not drawn. Put it inside a solid wall, a little smaller and thinner than
+## the wall, so that it never hides what stands in front of it.
+static func occluder(parent: Node3D, size: Vector3, pos: Vector3) -> OccluderInstance3D:
+	var box := BoxOccluder3D.new()
+	box.size = size
+	var o := OccluderInstance3D.new()
+	o.occluder = box
+	o.position = pos
+	parent.add_child(o)
+	return o
+
+
 ## No shadow from this: a detail too small for its shadow to be worth drawing.
 static func no_shadow(mi: MeshInstance3D) -> MeshInstance3D:
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -761,6 +774,10 @@ static func burn_barrel(parent: Node3D, pos: Vector3) -> Dictionary:
 		var a := TAU * i / 5.0
 		var r := 0.12 if i % 2 == 0 else 0.09
 		var f := cone(g, r, 0.5, Vector3(cos(a) * 0.1, 1.15, sin(a) * 0.1), glow(colors[i % 3], 4.0))
+		# They flicker (so they stay apart from the merged meshes), and they cast no
+		# shadow: in the fire's own light, they would make it redraw its shadows
+		# on every frame
+		Optimize.keep(no_shadow(f))
 		flames.append(f)
 	var light := OmniLight3D.new()
 	light.light_color = Color(1, 0.5, 0.18)
@@ -772,6 +789,7 @@ static func burn_barrel(parent: Node3D, pos: Vector3) -> Dictionary:
 	# Embers that drift up
 	var embers := CPUParticles3D.new()
 	embers.amount = 18
+	embers.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	embers.lifetime = 1.8
 	embers.position = Vector3(0, 1.0, 0)
 	embers.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
@@ -869,7 +887,7 @@ static func dead_tree(parent: Node3D, pos: Vector3, height := 2.6) -> Node3D:
 ## A chain hanging from top, ending in a ring. Returns the pivot (to make it sway).
 ## The links interlock: each one goes through the hole of the next one.
 static func chain(parent: Node3D, top: Vector3, length: float) -> Node3D:
-	var pivot := group(parent, top)
+	var pivot := Optimize.moving(group(parent, top))  # it sways
 	var steel := mat(Color(0.32, 0.31, 0.3), 0.5, 0.8)
 	var n := int(length / 0.068)
 	for i in n:
