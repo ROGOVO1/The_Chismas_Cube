@@ -100,12 +100,15 @@ static func _mergeable(mi: MeshInstance3D) -> bool:
 	if mi.skin != null or mi.material_overlay != null or mi.transparency > 0.0 \
 			or mi.visibility_range_begin > 0.0 or mi.visibility_range_end > 0.0:
 		return false
+	if mesh is PointMesh:
+		return false  # (the other primitive meshes are made of triangles)
 	for s in mesh.get_surface_count():
-		if mesh.surface_get_primitive_type(s) != Mesh.PRIMITIVE_TRIANGLES:
-			return false
-		if mesh is ArrayMesh:
+		if mesh is ArrayMesh:  # (only an ArrayMesh can tell what it is made of)
+			var array_mesh := mesh as ArrayMesh
+			if array_mesh.surface_get_primitive_type(s) != Mesh.PRIMITIVE_TRIANGLES:
+				return false
 			var needed := Mesh.ARRAY_FORMAT_VERTEX | Mesh.ARRAY_FORMAT_NORMAL
-			if ((mesh as ArrayMesh).surface_get_format(s) & needed) != needed:
+			if (array_mesh.surface_get_format(s) & needed) != needed:
 				return false
 		var material := mi.get_active_material(s)
 		if material is ShaderMaterial:
