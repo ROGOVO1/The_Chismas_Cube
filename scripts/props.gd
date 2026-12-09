@@ -1,7 +1,7 @@
 class_name Props
-## Fabrique de modèles 3D faits de formes simples (boîtes, cylindres, sphères...).
-## Toutes les mesures sont en mètres. Les matériaux et les formes sont partagés
-## (mis en cache) pour que le jeu reste rapide.
+## A factory of 3D models made from simple shapes (boxes, cylinders, spheres...).
+## Every size is in meters. Materials and meshes are shared (cached) so the game
+## stays fast.
 
 const LAYER_WORLD := 1
 
@@ -9,7 +9,7 @@ static var _materials := {}
 static var _meshes := {}
 
 
-# --- Matériaux --------------------------------------------------------------
+# --- Materials --------------------------------------------------------------
 
 static func mat(color: Color, roughness := 0.8, metallic := 0.0) -> StandardMaterial3D:
 	var key := "%s|%.2f|%.2f" % [color.to_html(), roughness, metallic]
@@ -22,7 +22,7 @@ static func mat(color: Color, roughness := 0.8, metallic := 0.0) -> StandardMate
 	return _materials[key]
 
 
-## Matériau lumineux. unique = true pour pouvoir l'animer sans toucher aux autres.
+## A glowing material. unique = true to animate it without touching the others.
 static func glow(color: Color, energy := 2.0, unique := false) -> StandardMaterial3D:
 	var key := "glow|%s|%.2f" % [color.to_html(), energy]
 	if unique or not _materials.has(key):
@@ -48,7 +48,7 @@ static func glass() -> StandardMaterial3D:
 	return _materials["glass"]
 
 
-## Verre visible des deux côtés (pour les vitres faites d'une seule face).
+## Glass seen from both sides (for windows made of a single face).
 static func glass_two_sided() -> StandardMaterial3D:
 	if not _materials.has("glass2"):
 		var m := glass().duplicate() as StandardMaterial3D
@@ -57,7 +57,17 @@ static func glass_two_sided() -> StandardMaterial3D:
 	return _materials["glass2"]
 
 
-# --- Formes de base ---------------------------------------------------------
+## A material seen from both sides (the inside of a lamp shade).
+static func two_sided(color: Color, roughness := 0.6, metallic := 0.3) -> StandardMaterial3D:
+	var key := "2s|%s|%.2f|%.2f" % [color.to_html(), roughness, metallic]
+	if not _materials.has(key):
+		var m := mat(color, roughness, metallic).duplicate() as StandardMaterial3D
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_materials[key] = m
+	return _materials[key]
+
+
+# --- Basic shapes -----------------------------------------------------------
 
 static func box(parent: Node3D, size: Vector3, pos: Vector3, material: Material,
 		rot_deg := Vector3.ZERO) -> MeshInstance3D:
@@ -127,7 +137,7 @@ static func _instance(parent: Node3D, mesh: Mesh, pos: Vector3, material: Materi
 	return mi
 
 
-## Un polygone plat et convexe, à partir de ses coins dans l'ordre (vitres découpées...).
+## A flat convex polygon, from its corners in order (cut-out windows...).
 static func polygon(parent: Node3D, points: PackedVector3Array, material: Material) -> MeshInstance3D:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -143,10 +153,10 @@ static func polygon(parent: Node3D, points: PackedVector3Array, material: Materi
 	return mi
 
 
-## Un cylindre tendu entre deux points (bras, pattes, tiges...).
+## A cylinder stretched between two points (arms, legs, rods...).
 static func limb(parent: Node3D, a: Vector3, b: Vector3, radius: float, material: Material) -> MeshInstance3D:
 	var mi := cylinder(parent, radius, radius, a.distance_to(b), (a + b) / 2.0, material, Vector3.ZERO, 8)
-	# Le cylindre est vertical (axe Y) : on construit une base dont l'axe Y va de a vers b.
+	# The cylinder stands along Y: build a basis whose Y axis goes from a to b.
 	var up := (b - a).normalized()
 	var side := up.cross(Vector3.FORWARD)
 	if side.length() < 0.01:
@@ -156,7 +166,7 @@ static func limb(parent: Node3D, a: Vector3, b: Vector3, radius: float, material
 	return mi
 
 
-## Collision invisible en forme de boîte (pour que le joueur ne traverse pas).
+## An invisible box-shaped collision (so the player cannot walk through).
 static func solid_box(parent: Node3D, size: Vector3, pos: Vector3, rot_deg := Vector3.ZERO) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.collision_layer = LAYER_WORLD
@@ -187,7 +197,7 @@ static func solid_cylinder(parent: Node3D, radius: float, height: float, pos: Ve
 	return body
 
 
-## Crée un groupe (Node3D) placé et tourné, pour y construire un modèle.
+## Creates a group (Node3D), placed and turned, to build a model in.
 static func group(parent: Node3D, pos: Vector3, rot_y_deg := 0.0) -> Node3D:
 	var g := Node3D.new()
 	g.position = pos
@@ -196,7 +206,25 @@ static func group(parent: Node3D, pos: Vector3, rot_y_deg := 0.0) -> Node3D:
 	return g
 
 
-# --- Couleurs ---------------------------------------------------------------
+## A flat text (a sign, a label, a poster). shaded = true: lit like a painted surface;
+## false: it glows on its own, whatever the light.
+static func text(parent: Node3D, value: String, font_size: int, color: Color, pos: Vector3,
+		pixel_size := 0.004, shaded := false, rot_deg := Vector3.ZERO) -> Label3D:
+	var l := Label3D.new()
+	l.text = value
+	l.font_size = font_size
+	l.pixel_size = pixel_size
+	l.outline_size = 0
+	l.modulate = color
+	l.double_sided = false
+	l.shaded = shaded
+	l.position = pos
+	l.rotation_degrees = rot_deg
+	parent.add_child(l)
+	return l
+
+
+# --- Colors -----------------------------------------------------------------
 
 const WOOD := Color(0.55, 0.36, 0.2)
 const WOOD_DARK := Color(0.33, 0.2, 0.11)
@@ -208,18 +236,23 @@ const GIFT_COLORS := [
 	Color(0.8, 0.1, 0.12), Color(0.1, 0.5, 0.25), Color(0.15, 0.35, 0.8),
 	Color(0.95, 0.8, 0.2), Color(0.6, 0.2, 0.7), Color(0.95, 0.95, 0.95),
 ]
+const STEEL := Color(0.22, 0.23, 0.25)
+const SAFETY_YELLOW := Color(0.9, 0.68, 0.06)
+const CARDBOARD := [
+	Color(0.6, 0.44, 0.27), Color(0.55, 0.4, 0.25), Color(0.66, 0.5, 0.32), Color(0.5, 0.38, 0.24),
+]
 
 
-# --- Modèles ----------------------------------------------------------------
+# --- Outdoor and Christmas models ---------------------------------------------
 
-## Un paquet cadeau avec ruban et nœud.
+## A wrapped present with a ribbon and a bow.
 static func gift(parent: Node3D, pos: Vector3, size: Vector3, color: Color,
 		ribbon: Color = GOLD, rot_y := 0.0) -> Node3D:
 	var g := group(parent, pos, rot_y)
 	box(g, size, Vector3(0, size.y / 2, 0), mat(color, 0.5))
 	var rm := mat(ribbon, 0.4, 0.3)
-	# Les rubans dépassent nettement de la boîte, et l'un est plus haut que l'autre :
-	# sinon deux surfaces se superposent et « scintillent » (z-fighting).
+	# The ribbons stick out clearly from the box, and one is taller than the other:
+	# otherwise two surfaces overlap and "shimmer" (z-fighting).
 	box(g, Vector3(size.x + 0.03, size.y + 0.03, size.z * 0.18), Vector3(0, size.y / 2, 0), rm)
 	box(g, Vector3(size.x * 0.18, size.y + 0.05, size.z + 0.03), Vector3(0, size.y / 2, 0), rm)
 	var bow := minf(size.x, size.z) * 0.18
@@ -228,20 +261,20 @@ static func gift(parent: Node3D, pos: Vector3, size: Vector3, color: Color,
 	return g
 
 
-## Une pile de cadeaux au hasard autour d'un point, sans qu'ils se rentrent dedans.
-## avoid_center / avoid_radius : une zone à laisser libre (le sapin, par exemple).
+## A random pile of presents around a point, without them going into each other.
+## avoid_center / avoid_radius: an area to keep free (the tree, for instance).
 static func gift_pile(parent: Node3D, pos: Vector3, count: int, rng: RandomNumberGenerator,
 		spread := 0.8, avoid_center := Vector3.ZERO, avoid_radius := 0.0) -> void:
-	var placed: Array[Vector3] = []  # (x, z, rayon) des cadeaux déjà posés
+	var placed: Array[Vector3] = []  # (x, z, radius) of the presents already placed
 	for i in count:
 		var s := Vector3(rng.randf_range(0.25, 0.55), rng.randf_range(0.2, 0.45), rng.randf_range(0.25, 0.55))
 		var color: Color = GIFT_COLORS[rng.randi() % GIFT_COLORS.size()]
 		var ribbon: Color = [GOLD, Color.WHITE, RED][rng.randi() % 3]
 		var rot := rng.randf_range(0, 90)
-		# Le cercle qui contient le cadeau, quelle que soit sa rotation (rubans compris)
+		# The circle around the present, whatever its rotation (ribbons included)
 		var radius := Vector2(s.x + 0.03, s.z + 0.03).length() / 2.0 + 0.02
 		for attempt in 40:
-			var reach := spread * (1.0 + attempt * 0.01)  # si c'est plein, on s'écarte un peu
+			var reach := spread * (1.0 + attempt * 0.01)  # if it is crowded, move out a little
 			var p := pos + Vector3(rng.randf_range(-reach, reach), 0, rng.randf_range(-reach, reach))
 			if _gift_fits(p, radius, placed, avoid_center, avoid_radius):
 				placed.append(Vector3(p.x, p.z, radius))
@@ -259,7 +292,7 @@ static func _gift_fits(p: Vector3, radius: float, placed: Array[Vector3], avoid_
 	return true
 
 
-## Un sapin de Noël décoré (boules lumineuses + étoile).
+## A decorated Christmas tree (glowing baubles + a star).
 static func christmas_tree(parent: Node3D, pos: Vector3, height := 3.2) -> Node3D:
 	var g := group(parent, pos)
 	cylinder(g, 0.12, 0.15, 0.5, Vector3(0, 0.25, 0), mat(WOOD_DARK))
@@ -272,7 +305,7 @@ static func christmas_tree(parent: Node3D, pos: Vector3, height := 3.2) -> Node3
 		var h := height * 0.38
 		var y := 0.4 + i * height * 0.2 + h / 2
 		cone(g, r, h, Vector3(0, y, 0), mat(PINE, 0.9))
-		# Boules de Noël autour de l'étage
+		# Baubles around the tier
 		for j in 7:
 			var a := TAU * j / 7.0 + i
 			var rr := r * 0.75
@@ -283,55 +316,7 @@ static func christmas_tree(parent: Node3D, pos: Vector3, height := 3.2) -> Node3
 	return g
 
 
-## Un établi de lutin avec outils et petits cubes.
-static func workbench(parent: Node3D, pos: Vector3, rot_y := 0.0) -> Node3D:
-	var g := group(parent, pos, rot_y)
-	var wood := mat(WOOD, 0.7)
-	box(g, Vector3(2.0, 0.08, 0.8), Vector3(0, 0.9, 0), wood)  # plateau : dessus à y = 0.94
-	for x in [-0.9, 0.9]:
-		for z in [-0.32, 0.32]:
-			box(g, Vector3(0.08, 0.9, 0.08), Vector3(x, 0.45, z), mat(WOOD_DARK))
-	box(g, Vector3(1.72, 0.04, 0.7), Vector3(0, 0.25, 0), wood)  # étagère du bas, entre les pieds
-	# Étau
-	box(g, Vector3(0.25, 0.15, 0.2), Vector3(-0.7, 1.017, 0.25), mat(Color(0.3, 0.3, 0.35), 0.4, 0.8))
-	# Marteau, posé à plat sur l'établi
-	cylinder(g, 0.02, 0.02, 0.35, Vector3(0.1, 0.962, 0.1), mat(WOOD_DARK), Vector3(0, 0, 90))
-	box(g, Vector3(0.06, 0.06, 0.14), Vector3(0.28, 0.972, 0.1), mat(Color(0.35, 0.35, 0.4), 0.3, 0.9))
-	# Petits cubes colorés, assez espacés pour ne pas se toucher même tournés
-	var colors := [Color(0.85, 0.1, 0.1), Color(0.1, 0.65, 0.2), Color(0.1, 0.3, 0.85), Color(1, 0.85, 0.1)]
-	for i in 4:
-		box(g, Vector3.ONE * 0.12, Vector3(0.3 + i * 0.19, 1.002, -0.15), mat(colors[i], 0.4), Vector3(0, i * 20, 0))
-	gift(g, Vector3(-0.2, 0.942, -0.15), Vector3(0.3, 0.2, 0.25), GIFT_COLORS[2], GOLD, 10)
-	solid_box(g, Vector3(2.0, 0.95, 0.8), Vector3(0, 0.475, 0))
-	return g
-
-
-## Une étagère remplie de cadeaux.
-static func shelf(parent: Node3D, pos: Vector3, rot_y := 0.0, rng_seed := 1) -> Node3D:
-	var g := group(parent, pos, rot_y)
-	var wood := mat(WOOD_DARK, 0.8)
-	for x in [-0.95, 0.95]:
-		box(g, Vector3(0.06, 2.2, 0.5), Vector3(x, 1.1, 0), wood)
-	box(g, Vector3(1.96, 2.2, 0.04), Vector3(0, 1.1, -0.23), mat(WOOD, 0.9))
-	var rng := RandomNumberGenerator.new()
-	rng.seed = rng_seed
-	for i in 4:
-		var y := 0.1 + i * 0.6
-		box(g, Vector3(1.9, 0.04, 0.48), Vector3(0, y, 0), mat(WOOD, 0.7))
-		# Les cadeaux restent entre les deux côtés (faces intérieures à x = ±0.92)
-		var x := -0.88
-		while true:
-			var w := rng.randf_range(0.2, 0.35)
-			if x + w > 0.88:
-				break
-			gift(g, Vector3(x + w / 2, y + 0.02, 0), Vector3(w, rng.randf_range(0.18, 0.38), 0.3),
-				GIFT_COLORS[rng.randi() % GIFT_COLORS.size()], [GOLD, Color.WHITE][rng.randi() % 2])
-			x += w + 0.08
-	solid_box(g, Vector3(2.0, 2.2, 0.5), Vector3(0, 1.1, 0))
-	return g
-
-
-## Une caisse en bois.
+## A wooden crate.
 static func crate(parent: Node3D, pos: Vector3, size := 0.8, rot_y := 0.0) -> Node3D:
 	var g := group(parent, pos, rot_y)
 	box(g, Vector3.ONE * size, Vector3(0, size / 2, 0), mat(WOOD, 0.9))
@@ -344,115 +329,16 @@ static func crate(parent: Node3D, pos: Vector3, size := 0.8, rot_y := 0.0) -> No
 	return g
 
 
-## Un tabouret.
-static func stool(parent: Node3D, pos: Vector3) -> Node3D:
-	var g := group(parent, pos)
-	cylinder(g, 0.22, 0.22, 0.06, Vector3(0, 0.6, 0), mat(RED, 0.6))
-	for i in 3:
-		var a := TAU * i / 3.0
-		cylinder(g, 0.025, 0.03, 0.6, Vector3(cos(a) * 0.15, 0.3, sin(a) * 0.15), mat(WOOD_DARK))
-	return g
-
-
-## Une cheminée en briques avec du feu. Renvoie la lumière et les flammes pour les animer.
-static func fireplace(parent: Node3D, pos: Vector3, rot_y: float, ceiling: float) -> Dictionary:
-	var g := group(parent, pos, rot_y)
-	var brick := mat(Color(0.6, 0.25, 0.18), 0.95)
-	var brick_dark := mat(Color(0.45, 0.18, 0.13), 0.95)
-	# Le foyer (ouvert vers +Z local)
-	box(g, Vector3(2.4, 0.2, 1.0), Vector3(0, 0.1, 0), brick_dark)
-	box(g, Vector3(0.5, 1.3, 1.0), Vector3(-0.95, 0.85, 0), brick)
-	box(g, Vector3(0.5, 1.3, 1.0), Vector3(0.95, 0.85, 0), brick)
-	box(g, Vector3(2.4, 0.4, 1.0), Vector3(0, 1.7, 0), brick)
-	box(g, Vector3(1.4, 1.3, 0.1), Vector3(0, 0.85, -0.45), mat(Color(0.08, 0.06, 0.06)))
-	# Manteau en bois + chaussettes de Noël
-	box(g, Vector3(2.7, 0.12, 1.15), Vector3(0, 1.96, 0.075), mat(WOOD_DARK, 0.6))  # contre le mur, pas dedans
-	for i in 3:
-		var x := -0.8 + i * 0.8
-		var c: Color = [RED, Color(0.1, 0.5, 0.25), RED][i]
-		box(g, Vector3(0.2, 0.4, 0.06), Vector3(x, 1.68, 0.6), mat(c, 0.9))
-		box(g, Vector3(0.3, 0.14, 0.1), Vector3(x + 0.05, 1.48, 0.6), mat(c, 0.9))
-		box(g, Vector3(0.26, 0.1, 0.12), Vector3(x, 1.84, 0.6), mat(Color.WHITE, 1.0))
-	# Le conduit jusqu'au plafond
-	var chimney_h := ceiling - 2.02
-	box(g, Vector3(1.6, chimney_h, 0.9), Vector3(0, 2.02 + chimney_h / 2, -0.05), brick)
-	# Bûches + flammes
-	var wood_log := mat(WOOD_DARK)
-	cylinder(g, 0.08, 0.08, 1.0, Vector3(0, 0.3, -0.1), wood_log, Vector3(0, 0, 90))
-	cylinder(g, 0.08, 0.08, 0.9, Vector3(0, 0.3, 0.12), wood_log, Vector3(0, 20, 90))
-	var flames: Array[MeshInstance3D] = []
-	var flame_colors := [Color(1, 0.45, 0.05), Color(1, 0.75, 0.2), Color(1, 0.3, 0.02)]
-	for i in 5:
-		var f := cone(g, 0.12 + (i % 2) * 0.05, 0.5, Vector3(-0.4 + i * 0.2, 0.6, 0.0),
-			glow(flame_colors[i % 3], 4.0))
-		flames.append(f)
-	var light := OmniLight3D.new()
-	light.light_color = Color(1, 0.55, 0.2)
-	light.light_energy = 2.0
-	light.omni_range = 7.0
-	light.position = Vector3(0, 0.8, 0.7)
-	g.add_child(light)
-	solid_box(g, Vector3(2.4, 2.0, 1.0), Vector3(0, 1.0, 0))
-	return {"light": light, "flames": flames, "node": g}
-
-
-## Une lampe suspendue au plafond.
-static func hanging_lamp(parent: Node3D, pos: Vector3, ceiling: float, shadows := false) -> OmniLight3D:
-	var g := group(parent, pos)
-	var cord := ceiling - pos.y
-	cylinder(g, 0.01, 0.01, cord, Vector3(0, cord / 2, 0), mat(Color(0.1, 0.1, 0.1)))
-	cylinder(g, 0.06, 0.35, 0.3, Vector3(0, 0.0, 0), mat(Color(0.15, 0.35, 0.2), 0.5, 0.3))
-	sphere(g, 0.09, Vector3(0, -0.1, 0), glow(Color(1, 0.9, 0.7), 5.0))
-	var light := OmniLight3D.new()
-	light.light_color = Color(1.0, 0.85, 0.65)
-	light.light_energy = 1.6
-	light.omni_range = 10.0
-	light.shadow_enabled = shadows
-	light.position = Vector3(0, -0.2, 0)
-	g.add_child(light)
-	return light
-
-
-## Le socle sur lequel flotte le cube à résoudre.
-static func pedestal(parent: Node3D, pos: Vector3) -> Node3D:
-	var g := group(parent, pos)
-	cylinder(g, 0.55, 0.6, 0.15, Vector3(0, 0.075, 0), mat(WOOD_DARK, 0.6), Vector3.ZERO, 24)
-	cylinder(g, 0.3, 0.35, 0.75, Vector3(0, 0.525, 0), mat(RED, 0.5), Vector3.ZERO, 24)
-	cylinder(g, 0.5, 0.45, 0.1, Vector3(0, 0.95, 0), mat(WOOD_DARK, 0.6), Vector3.ZERO, 24)
-	torus(g, 0.46, 0.52, Vector3(0, 1.0, 0), glow(GOLD, 2.0))
-	solid_cylinder(g, 0.55, 1.0, Vector3(0, 0.5, 0))
-	return g
-
-
-## Un tapis rond.
-static func rug(parent: Node3D, pos: Vector3, radius: float) -> void:
-	cylinder(parent, radius, radius, 0.02, pos + Vector3(0, 0.035, 0), mat(Color(0.6, 0.08, 0.1), 1.0), Vector3.ZERO, 32)
-	# Bordure dorée aplatie, cousue sur le tapis
-	var trim := torus(parent, radius * 0.8, radius * 0.86, pos + Vector3(0, 0.05, 0), mat(GOLD, 0.8))
-	trim.scale.y = 0.2
-
-
-## Un sucre d'orge géant.
-static func candy_cane(parent: Node3D, pos: Vector3, height := 1.2) -> Node3D:
-	var g := group(parent, pos)
-	var seg := height / 8.0
-	for i in 8:
-		var c := RED if i % 2 == 0 else Color.WHITE
-		cylinder(g, 0.05, 0.05, seg, Vector3(0, seg * (i + 0.5), 0), mat(c, 0.3))
-	torus(g, 0.1, 0.2, Vector3(0.15, height, 0), mat(RED, 0.3), Vector3(90, 0, 0))
-	return g
-
-
-## Une couronne de Noël accrochée à un mur. pos = un point SUR la surface du mur,
-## facing = direction vers laquelle elle regarde : elle est posée contre le mur, pas dedans.
+## A Christmas wreath hung on a wall. pos = a point ON the wall surface,
+## facing = the direction it looks at: it rests against the wall, not inside it.
 static func wreath(parent: Node3D, pos: Vector3, facing: Vector3, size := 1.0) -> void:
 	var rot := Vector3(90, 0, 0) if absf(facing.z) > 0.5 else Vector3(0, 0, 90)
 	var center := pos + facing * (0.1 * size + 0.01)
 	torus(parent, 0.3 * size, 0.5 * size, center, mat(PINE, 0.9), rot)
-	# Le nœud rouge en bas, devant la couronne
+	# The red bow at the bottom, in front of the wreath
 	sphere(parent, 0.1 * size, pos + Vector3(0, -0.42 * size, 0) + facing * (0.18 * size + 0.01),
 		mat(RED, 0.5), Vector3(1.6, 0.8, 1.6))
-	# Quelques baies rouges
+	# A few red berries
 	var side := facing.cross(Vector3.UP).normalized()
 	for i in 5:
 		var a := TAU * i / 5.0 + 0.3
@@ -460,7 +346,7 @@ static func wreath(parent: Node3D, pos: Vector3, facing: Vector3, size := 1.0) -
 		sphere(parent, 0.035 * size, p, glow(Color(0.9, 0.05, 0.05), 0.6))
 
 
-## Un bonhomme de neige.
+## A snowman.
 static func snowman(parent: Node3D, pos: Vector3, rot_y := 0.0, size := 1.0) -> Node3D:
 	var g := group(parent, pos, rot_y)
 	g.scale = Vector3.ONE * size
@@ -472,12 +358,12 @@ static func snowman(parent: Node3D, pos: Vector3, rot_y := 0.0, size := 1.0) -> 
 	for x in [-0.1, 0.1]:
 		sphere(g, 0.04, Vector3(x, 2.0, 0.27), coal)
 	cylinder(g, 0.0, 0.045, 0.3, Vector3(0, 1.92, 0.42), mat(Color(1, 0.5, 0.1)), Vector3(90, 0, 0))
-	# Boutons posés sur la surface de la boule du milieu
+	# Buttons resting on the surface of the middle ball
 	for i in 3:
 		var dy := 0.15 - i * 0.15
 		sphere(g, 0.035, Vector3(0, 1.3 + dy, sqrt(0.42 * 0.42 - dy * dy) + 0.01), coal)
 	torus(g, 0.22, 0.32, Vector3(0, 1.66, 0), mat(RED, 0.9))
-	# Le bout de l'écharpe pend DEVANT le ventre (avant, il rentrait dans la neige)
+	# The end of the scarf hangs IN FRONT of the belly (it used to go into the snow)
 	var a := Vector3(0.15, 1.63, 0.31)
 	var b := Vector3(0.2, 1.3, 0.44)
 	var tail := box(g, Vector3(0.12, a.distance_to(b), 0.04), (a + b) / 2.0, mat(RED, 0.9))
@@ -486,14 +372,14 @@ static func snowman(parent: Node3D, pos: Vector3, rot_y := 0.0, size := 1.0) -> 
 	tail.basis = Basis(across, up, across.cross(up))
 	cylinder(g, 0.3, 0.3, 0.04, Vector3(0, 2.17, 0), coal)
 	cylinder(g, 0.2, 0.2, 0.35, Vector3(0, 2.35, 0), coal)
-	# Bras en bois
+	# Wooden arms
 	for side in [-1, 1]:
 		cylinder(g, 0.02, 0.03, 0.8, Vector3(side * 0.65, 1.45, 0), mat(WOOD_DARK), Vector3(0, 0, -side * 60))
 	solid_cylinder(g, 0.6, 2.0, Vector3(0, 1.0, 0))
 	return g
 
 
-## Un traîneau rouge chargé d'un sac de cadeaux.
+## A red sleigh loaded with a sack of presents.
 static func sleigh(parent: Node3D, pos: Vector3, rot_y := 0.0) -> Node3D:
 	var g := group(parent, pos, rot_y)
 	var red := mat(RED, 0.4, 0.1)
@@ -505,7 +391,7 @@ static func sleigh(parent: Node3D, pos: Vector3, rot_y := 0.0) -> Node3D:
 			box(g, Vector3(0.05, 0.35, 0.05), Vector3(x, 0.25, z), gold)
 	box(g, Vector3(1.4, 0.5, 2.0), Vector3(0, 0.65, -0.1), red)
 	box(g, Vector3(1.46, 0.8, 0.15), Vector3(0, 1.1, -1.07), red)
-	# Bordure dorée tout autour du bord (un cadre, pas une plaque : le chargement reste visible)
+	# Gold trim all around the edge (a frame, not a plate: the load stays visible)
 	for x in [-0.7, 0.7]:
 		box(g, Vector3(0.06, 0.06, 1.95), Vector3(x, 0.92, -0.075), gold)
 	box(g, Vector3(1.46, 0.06, 0.06), Vector3(0, 0.92, 0.9), gold)
@@ -516,7 +402,7 @@ static func sleigh(parent: Node3D, pos: Vector3, rot_y := 0.0) -> Node3D:
 	return g
 
 
-## Un lampadaire de rue (avec sa lumière).
+## A street lamp (with its light).
 static func lamp_post(parent: Node3D, pos: Vector3) -> OmniLight3D:
 	var g := group(parent, pos)
 	var iron := mat(Color(0.08, 0.08, 0.1), 0.5, 0.6)
@@ -524,7 +410,7 @@ static func lamp_post(parent: Node3D, pos: Vector3) -> OmniLight3D:
 	cylinder(g, 0.05, 0.05, 2.8, Vector3(0, 1.6, 0), iron)
 	box(g, Vector3(0.3, 0.4, 0.3), Vector3(0, 3.15, 0), glow(Color(1, 0.85, 0.55), 3.0))
 	cylinder(g, 0.0, 0.25, 0.2, Vector3(0, 3.45, 0), iron, Vector3.ZERO, 4)
-	# Chapeau de neige posé sur le toit du lampadaire (moins pointu que le toit)
+	# A snow cap resting on the lamp's roof (less pointed than the roof)
 	cylinder(g, 0.0, 0.17, 0.1, Vector3(0, 3.51, 0), mat(SNOW, 1.0), Vector3.ZERO, 4)
 	var light := OmniLight3D.new()
 	light.light_color = Color(1, 0.8, 0.5)
@@ -536,14 +422,14 @@ static func lamp_post(parent: Node3D, pos: Vector3) -> OmniLight3D:
 	return light
 
 
-## Un rocher couvert de neige.
+## A snow-covered rock.
 static func rock(parent: Node3D, pos: Vector3, size: float) -> void:
 	sphere(parent, size, pos, mat(Color(0.42, 0.42, 0.46), 1.0), Vector3(1.3, 0.6, 1.0))
 	sphere(parent, size * 0.9, pos + Vector3(0, size * 0.25, 0), mat(SNOW, 1.0), Vector3(1.25, 0.4, 0.95))
 	solid_cylinder(parent, size * 1.1, size, pos)
 
 
-## Une pile de bûches sous la neige.
+## A pile of logs under the snow.
 static func log_pile(parent: Node3D, pos: Vector3, rot_y := 0.0) -> Node3D:
 	var g := group(parent, pos, rot_y)
 	var bark := mat(WOOD_DARK)
@@ -553,14 +439,16 @@ static func log_pile(parent: Node3D, pos: Vector3, rot_y := 0.0) -> Node3D:
 		for i in n:
 			var x := (i - (n - 1) / 2.0) * 0.32
 			cylinder(g, 0.15, 0.15, 1.8, Vector3(x, 0.15 + r * 0.27, 0), bark, Vector3(90, 0, 0), 10)
-	# La neige est posée SUR les bûches du haut (dessus à y = 0.84)
+	# The snow rests ON the top logs (their top is at y = 0.84)
 	box(g, Vector3(0.6, 0.05, 1.7), Vector3(0, 0.865, 0), mat(SNOW, 1.0))
 	solid_box(g, Vector3(1.3, 0.9, 1.8), Vector3(0, 0.45, 0))
 	return g
 
 
-## Un renne assis (au volant !). L'origine est le dessus du siège, il regarde vers -Z.
-## Renvoie {"node", "head"} : la tête peut tourner pour suivre quelqu'un du regard...
+# --- The car and its driver ---------------------------------------------------
+
+## A sitting reindeer (at the wheel!). The origin is the top of the seat; it looks toward -Z.
+## Returns {"node", "head"}: the head can turn to follow someone with its eyes...
 static func reindeer_driver(parent: Node3D, pos: Vector3, hands: Vector3) -> Dictionary:
 	var g := group(parent, pos)
 	g.scale = Vector3.ONE * 0.8
@@ -568,19 +456,19 @@ static func reindeer_driver(parent: Node3D, pos: Vector3, hands: Vector3) -> Dic
 	var light_fur := mat(Color(0.82, 0.72, 0.58), 0.95)
 	var dark := mat(Color(0.05, 0.04, 0.04), 0.3)
 	var antler := mat(Color(0.86, 0.8, 0.66), 0.7)
-	# Corps, ventre clair, écharpe rouge
+	# Body, light belly, red scarf
 	sphere(g, 0.22, Vector3(0, 0.3, 0.05), fur, Vector3(1.0, 1.35, 0.85))
 	sphere(g, 0.16, Vector3(0, 0.28, -0.08), light_fur, Vector3(0.9, 1.2, 0.55))
 	torus(g, 0.07, 0.14, Vector3(0, 0.56, 0), mat(RED, 0.9))
 	cylinder(g, 0.07, 0.08, 0.22, Vector3(0, 0.62, -0.02), fur)
-	# Pattes avant jusqu'au volant (hands : centre du volant, repère du renne non réduit)
+	# Front legs up to the steering wheel (hands: wheel center, in the unscaled reindeer space)
 	var h := hands / 0.8
 	for side in [-1, 1]:
 		var shoulder := Vector3(side * 0.17, 0.42, -0.05)
-		var hand := h + Vector3(side * 0.18, 0, 0)  # les sabots tiennent le bord du volant
+		var hand := h + Vector3(side * 0.18, 0, 0)  # the hooves hold the rim of the wheel
 		limb(g, shoulder, hand, 0.045, fur)
 		sphere(g, 0.05, hand, dark)
-		# Pattes arrière : la cuisse sur le siège, puis le tibia jusqu'au plancher
+		# Hind legs: the thigh on the seat, then the shin down to the floor
 		var hip := Vector3(side * 0.12, 0.1, 0.0)
 		var knee := Vector3(side * 0.13, 0.14, -0.38)
 		var foot := Vector3(side * 0.13, -0.09, -0.44)
@@ -588,7 +476,7 @@ static func reindeer_driver(parent: Node3D, pos: Vector3, hands: Vector3) -> Dic
 		sphere(g, 0.06, knee, fur)
 		limb(g, knee, foot, 0.05, fur)
 		sphere(g, 0.055, foot, dark, Vector3(1.0, 0.7, 1.3))
-	# La tête (dans un pivot, pour qu'elle puisse tourner)
+	# The head (in a pivot, so it can turn)
 	var head := group(g, Vector3(0, 0.7, -0.02))
 	sphere(head, 0.13, Vector3(0, 0.04, -0.02), fur, Vector3(0.85, 0.9, 1.1))
 	sphere(head, 0.08, Vector3(0, -0.01, -0.15), light_fur, Vector3(0.85, 0.75, 1.2))
@@ -598,19 +486,19 @@ static func reindeer_driver(parent: Node3D, pos: Vector3, hands: Vector3) -> Dic
 		sphere(head, 0.009, Vector3(side * 0.078, 0.082, -0.137), mat(Color.WHITE, 0.2))
 		var ear := sphere(head, 0.05, Vector3(side * 0.12, 0.1, 0.02), fur, Vector3(0.5, 1.2, 0.3))
 		ear.rotation_degrees.z = -side * 50
-		# Bois : une tige principale et deux branches
+		# Antlers: one main beam and two tines
 		var base := Vector3(side * 0.06, 0.13, 0.01)
-		var top := Vector3(side * 0.16, 0.26, 0.05)  # sous le toit de la voiture !
+		var top := Vector3(side * 0.16, 0.26, 0.05)  # below the car roof!
 		limb(head, base, top, 0.016, antler)
 		limb(head, base.lerp(top, 0.45), Vector3(side * 0.07, 0.23, -0.04), 0.012, antler)
 		limb(head, base.lerp(top, 0.7), Vector3(side * 0.22, 0.23, -0.03), 0.012, antler)
 	return {"node": g, "head": head}
 
 
-## Une petite voiture rouge (vue de l'intérieur par le passager), conduite par un renne.
-## L'origine est au sol, au centre ; elle avance vers -Z.
-## Renvoie {"node", "wheels", "eye", "head", "body"} : eye = place des yeux du passager,
-## body = la collision de la voiture (on l'enlève quand elle s'envole).
+## A small red car (seen from the inside by the passenger), driven by a reindeer.
+## The origin is on the ground, in the middle; it drives toward -Z.
+## Returns {"node", "wheels", "eye", "head", "body"}: eye = where the passenger's eyes are,
+## body = the car's collision (removed when it flies away).
 static func car(parent: Node3D, pos: Vector3) -> Dictionary:
 	var g := group(parent, pos)
 	var paint := mat(Color(0.7, 0.07, 0.09), 0.25, 0.3)
@@ -618,40 +506,40 @@ static func car(parent: Node3D, pos: Vector3) -> Dictionary:
 	var inside := mat(Color(0.13, 0.11, 0.1), 0.8)
 	var leather := mat(Color(0.36, 0.2, 0.12), 0.7)
 	var tire := mat(Color(0.05, 0.05, 0.05), 0.9)
-	# Carrosserie (y = 0.35 à 0.8). Au niveau des roues elle est plus étroite : ce sont
-	# les passages de roue, pour que les pneus ne rentrent pas dans la tôle.
-	box(g, Vector3(1.66, 0.45, 0.36), Vector3(0, 0.575, -1.92), paint)  # avant
-	box(g, Vector3(1.66, 0.45, 1.9), Vector3(0, 0.575, 0), paint)       # milieu
-	box(g, Vector3(1.66, 0.45, 0.36), Vector3(0, 0.575, 1.92), paint)   # arrière
+	# Body (y = 0.35 to 0.8). It is narrower at the wheels: those are the wheel
+	# arches, so the tires do not go into the sheet metal.
+	box(g, Vector3(1.66, 0.45, 0.36), Vector3(0, 0.575, -1.92), paint)  # front
+	box(g, Vector3(1.66, 0.45, 1.9), Vector3(0, 0.575, 0), paint)       # middle
+	box(g, Vector3(1.66, 0.45, 0.36), Vector3(0, 0.575, 1.92), paint)   # back
 	for z in [-1.345, 1.345]:
-		box(g, Vector3(1.4, 0.45, 0.79), Vector3(0, 0.575, z), inside)  # fond du passage de roue
+		box(g, Vector3(1.4, 0.45, 0.79), Vector3(0, 0.575, z), inside)  # back of the wheel arch
 		for side in [-1, 1]:
-			box(g, Vector3(0.26, 0.09, 0.79), Vector3(side * 0.81, 0.755, z), paint)  # aile au-dessus du pneu
-	box(g, Vector3(1.6, 0.18, 1.2), Vector3(0, 0.89, -1.5), paint)   # capot
-	box(g, Vector3(1.6, 0.14, 0.1), Vector3(0, 1.05, -0.93), paint)  # sous le pare-brise
-	box(g, Vector3(1.6, 0.2, 0.6), Vector3(0, 0.9, 1.8), paint)      # coffre
-	box(g, Vector3(1.6, 0.14, 0.06), Vector3(0, 1.06, 1.5), paint)   # sous la lunette arrière
+			box(g, Vector3(0.26, 0.09, 0.79), Vector3(side * 0.81, 0.755, z), paint)  # fender above the tire
+	box(g, Vector3(1.6, 0.18, 1.2), Vector3(0, 0.89, -1.5), paint)   # hood
+	box(g, Vector3(1.6, 0.14, 0.1), Vector3(0, 1.05, -0.93), paint)  # below the windshield
+	box(g, Vector3(1.6, 0.2, 0.6), Vector3(0, 0.9, 1.8), paint)      # trunk
+	box(g, Vector3(1.6, 0.14, 0.06), Vector3(0, 1.06, 1.5), paint)   # below the rear window
 	for side in [-1, 1]:
-		box(g, Vector3(0.06, 0.32, 2.4), Vector3(side * 0.79, 0.96, 0.3), paint)  # portières
-		box(g, Vector3(0.05, 0.03, 0.16), Vector3(side * 0.835, 1.04, 0.0), chrome)  # poignée
+		box(g, Vector3(0.06, 0.32, 2.4), Vector3(side * 0.79, 0.96, 0.3), paint)  # doors
+		box(g, Vector3(0.05, 0.03, 0.16), Vector3(side * 0.835, 1.04, 0.0), chrome)  # handle
 		box(g, Vector3(0.07, 0.742, 0.07), Vector3(side * 0.77, 1.4225, -0.65), paint, Vector3(32.6, 0, 0))
 		box(g, Vector3(0.07, 0.62, 0.08), Vector3(side * 0.77, 1.425, 0.45), paint)
 		box(g, Vector3(0.07, 0.686, 0.07), Vector3(side * 0.77, 1.4275, 1.3475), paint, Vector3(-26.4, 0, 0))
-		# Vitre de côté : découpée pour suivre les montants (elle ne dépasse plus devant)
+		# Side window: cut to follow the pillars (it no longer sticks out at the front)
 		var x: float = side * 0.785
 		polygon(g, PackedVector3Array([Vector3(x, 1.12, -0.82), Vector3(x, 1.12, 1.47),
 			Vector3(x, 1.72, 1.2), Vector3(x, 1.72, -0.46)]), glass_two_sided())
-	box(g, Vector3(1.6, 0.05, 1.65), Vector3(0, 1.76, 0.37), paint)  # toit
-	box(g, Vector3(1.5, 0.06, 1.4), Vector3(0, 1.81, 0.4), mat(SNOW, 1.0))  # neige sur le toit
-	box(g, Vector3(1.5, 0.742, 0.02), Vector3(0, 1.4225, -0.65), glass(), Vector3(32.6, 0, 0))  # pare-brise
+	box(g, Vector3(1.6, 0.05, 1.65), Vector3(0, 1.76, 0.37), paint)  # roof
+	box(g, Vector3(1.5, 0.06, 1.4), Vector3(0, 1.81, 0.4), mat(SNOW, 1.0))  # snow on the roof
+	box(g, Vector3(1.5, 0.742, 0.02), Vector3(0, 1.4225, -0.65), glass(), Vector3(32.6, 0, 0))  # windshield
 	box(g, Vector3(1.5, 0.686, 0.02), Vector3(0, 1.4275, 1.3475), glass(), Vector3(-26.4, 0, 0))
-	# Pare-chocs, calandre, phares, plaque
+	# Bumpers, grille, headlights, license plate
 	for z in [-2.15, 2.15]:
 		box(g, Vector3(1.7, 0.12, 0.1), Vector3(0, 0.38, z), chrome)
 	box(g, Vector3(0.8, 0.2, 0.02), Vector3(0, 0.6, -2.12), mat(Color(0.1, 0.1, 0.1), 0.5, 0.5))
 	box(g, Vector3(0.42, 0.11, 0.015), Vector3(0, 0.53, 2.108), mat(Color(0.95, 0.95, 0.9), 0.6))
 	var plate := Label3D.new()
-	plate.text = "NOËL-01"
+	plate.text = "XMAS-01"
 	plate.font_size = 32
 	plate.pixel_size = 0.0022
 	plate.outline_size = 0
@@ -669,27 +557,27 @@ static func car(parent: Node3D, pos: Vector3) -> Dictionary:
 		beam.spot_angle = 24.0
 		beam.position = Vector3(side * 0.6, 0.66, -2.2)
 		g.add_child(beam)
-	# Intérieur : plancher, tableau de bord, sièges, volant, rétroviseur
+	# Interior: floor, dashboard, seats, steering wheel, rear-view mirror
 	box(g, Vector3(1.52, 0.02, 2.35), Vector3(0, 0.815, 0.275), inside)
 	box(g, Vector3(1.5, 0.25, 0.4), Vector3(0, 0.985, -0.7), inside)
 	box(g, Vector3(0.22, 0.07, 0.015), Vector3(0.05, 1.0, -0.494), glow(Color(0.3, 0.9, 1.0), 1.5))  # radio
 	cylinder(g, 0.06, 0.06, 0.012, Vector3(-0.38, 1.03, -0.495), glow(Color(1.0, 0.6, 0.2), 1.2),
-		Vector3(90, 0, 0))  # compteur
+		Vector3(90, 0, 0))  # speedometer
 	for x in [-0.38, 0.38]:
 		box(g, Vector3(0.5, 0.12, 0.55), Vector3(x, 0.88, 0.15), leather)
 		box(g, Vector3(0.5, 0.65, 0.12), Vector3(x, 1.25, 0.47), leather, Vector3(10, 0, 0))
 		box(g, Vector3(0.3, 0.16, 0.1), Vector3(x, 1.64, 0.55), leather)
-	# Banquette arrière : le dossier reste devant la lunette arrière
+	# Back seat: its backrest stays in front of the rear window
 	box(g, Vector3(1.4, 0.12, 0.6), Vector3(0, 0.88, 1.05), leather)
 	box(g, Vector3(1.4, 0.4, 0.12), Vector3(0, 1.12, 1.28), leather, Vector3(8, 0, 0))
 	gift(g, Vector3(0.3, 0.94, 0.98), Vector3(0.3, 0.24, 0.26), GIFT_COLORS[1], GOLD, 15)
 	limb(g, Vector3(-0.38, 1.0, -0.75), Vector3(-0.38, 1.18, -0.45), 0.025, chrome)
 	torus(g, 0.13, 0.16, Vector3(-0.38, 1.19, -0.43), inside, Vector3(59, 0, 0))
-	box(g, Vector3(0.25, 0.07, 0.03), Vector3(0, 1.66, -0.44), inside)  # rétroviseur
+	box(g, Vector3(0.25, 0.07, 0.03), Vector3(0, 1.66, -0.44), inside)  # rear-view mirror
 	limb(g, Vector3(0, 1.69, -0.44), Vector3(0, 1.745, -0.43), 0.008, inside)
 	limb(g, Vector3(0, 1.625, -0.44), Vector3(0, 1.53, -0.44), 0.003, mat(Color.WHITE))
-	cone(g, 0.035, 0.09, Vector3(0, 1.485, -0.44), mat(PINE, 0.9))  # petit sapin parfumé
-	# Roues (dans des pivots pour pouvoir les faire tourner)
+	cone(g, 0.035, 0.09, Vector3(0, 1.485, -0.44), mat(PINE, 0.9))  # little tree air freshener
+	# Wheels (in pivots so they can spin)
 	var wheels: Array[Node3D] = []
 	for x in [-0.84, 0.84]:
 		for z in [-1.35, 1.35]:
@@ -697,13 +585,375 @@ static func car(parent: Node3D, pos: Vector3) -> Dictionary:
 			cylinder(w, 0.34, 0.34, 0.22, Vector3.ZERO, tire, Vector3(0, 0, 90), 20)
 			cylinder(w, 0.16, 0.16, 0.24, Vector3.ZERO, chrome, Vector3(0, 0, 90), 6)
 			wheels.append(w)
-	# Le conducteur : un renne, les pattes sur le volant
+	# The driver: a reindeer, hooves on the wheel
 	var driver := reindeer_driver(g, Vector3(-0.38, 0.94, 0.12), Vector3(0, 0.25, -0.55))
 	var eye := group(g, Vector3(0.38, 1.45, 0.2))
 	var body := solid_box(g, Vector3(1.7, 1.8, 4.3), Vector3(0, 0.9, 0))
-	# La neige ne tombe pas dans la voiture
+	# The snow does not fall inside the car
 	var shelter := GPUParticlesCollisionBox3D.new()
 	shelter.size = Vector3(1.8, 1.9, 4.4)
 	shelter.position = Vector3(0, 0.95, 0)
 	g.add_child(shelter)
 	return {"node": g, "wheels": wheels, "eye": eye, "head": driver["head"], "body": body}
+
+
+# --- Warehouse models -----------------------------------------------------------
+
+## A wooden pallet (1.2 x 1.0 m, its top at y = 0.125).
+static func pallet(parent: Node3D, pos: Vector3, rot_y := 0.0) -> Node3D:
+	var g := group(parent, pos, rot_y)
+	var wood := mat(Color(0.6, 0.48, 0.32), 0.95)
+	for x in [-0.55, 0.0, 0.55]:
+		box(g, Vector3(0.1, 0.1, 1.0), Vector3(x, 0.05, 0), wood)
+	box(g, Vector3(1.2, 0.025, 1.0), Vector3(0, 0.1125, 0), wood)
+	return g
+
+
+## A cardboard box standing on pos. tape = a strip of tape across the top.
+static func cardboard_box(parent: Node3D, pos: Vector3, size: Vector3, color: Color, tape := true) -> void:
+	box(parent, size, pos + Vector3(0, size.y / 2.0, 0), mat(color, 0.95))
+	if tape:
+		box(parent, Vector3(size.x * 0.16, 0.004, size.z + 0.004), pos + Vector3(0, size.y + 0.002, 0),
+			mat(Color(0.76, 0.63, 0.42), 0.5))
+
+
+## A pallet with `layers` layers of 2 x 2 cardboard boxes. The boxes leave small gaps
+## between them, so they never touch.
+static func box_stack(parent: Node3D, pos: Vector3, rot_y: float, layers: int,
+		rng: RandomNumberGenerator, tape := true) -> Node3D:
+	var g := pallet(parent, pos, rot_y)
+	var y := 0.125
+	for layer in layers:
+		var h := rng.randf_range(0.32, 0.48)
+		for x in [-0.29, 0.29]:
+			for z in [-0.24, 0.24]:
+				var color: Color = CARDBOARD[rng.randi() % CARDBOARD.size()]
+				cardboard_box(g, Vector3(x, y, z), Vector3(0.55, h, 0.46), color, tape and layer == layers - 1)
+		y += h
+	return g
+
+
+## A steel pallet rack: `bays` bays side by side, 4.4 m high, with beams at 1.5 m
+## and 3 m. Its length runs along local X and its front faces local +Z.
+static func pallet_rack(parent: Node3D, pos: Vector3, rot_y: float, bays: int,
+		rng: RandomNumberGenerator) -> Node3D:
+	const BAY := 2.7
+	const HEIGHT := 4.4
+	var levels := [1.5, 3.0]
+	var g := group(parent, pos, rot_y)
+	var length := bays * BAY
+	var upright := mat(Color(0.12, 0.24, 0.52), 0.5, 0.4)
+	var beam := mat(Color(0.85, 0.38, 0.07), 0.5, 0.3)
+	for i in bays + 1:
+		var x := -length / 2.0 + i * BAY
+		for z in [-0.45, 0.45]:
+			box(g, Vector3(0.08, HEIGHT, 0.08), Vector3(x, HEIGHT / 2.0, z), upright)
+		for y in [0.8, 2.2, 3.6]:
+			box(g, Vector3(0.04, 0.04, 0.82), Vector3(x, y, 0), upright)
+	for i in bays:
+		var cx := -length / 2.0 + (i + 0.5) * BAY
+		for level: float in levels:
+			for z in [-0.45, 0.45]:
+				box(g, Vector3(BAY - 0.08, 0.12, 0.05), Vector3(cx, level - 0.06, z), beam)
+		# What stands on each level: room = free height up to the next beam
+		var floors := [0.0, 1.5, 3.0]
+		for f in floors.size():
+			var level: float = floors[f]
+			var room: float = (floors[f + 1] - 0.12 if f + 1 < floors.size() else HEIGHT) - level - 0.05
+			for side in [-1, 1]:
+				_rack_load(g, Vector3(cx + side * 0.65, level, 0), room, rng)
+	solid_box(g, Vector3(length + 0.08, HEIGHT, 1.0), Vector3(0, HEIGHT / 2.0, 0))
+	return g
+
+
+static func _rack_load(g: Node3D, pos: Vector3, room: float, rng: RandomNumberGenerator) -> void:
+	match rng.randi() % 5:
+		0:
+			pass  # an empty spot
+		1, 2:
+			var layers := clampi(int((room - 0.125) / 0.5), 1, 2)
+			box_stack(g, pos, 0.0, layers, rng, false)
+		3:
+			# A pallet wrapped in plastic film
+			pallet(g, pos)
+			var h := minf(room - 0.25, rng.randf_range(0.7, 1.0))
+			box(g, Vector3(1.15, h, 0.95), pos + Vector3(0, 0.125 + h / 2.0, 0), mat(Color(0.78, 0.8, 0.83), 0.25))
+		4:
+			pallet(g, pos)
+			crate(g, pos + Vector3(0, 0.125, 0), 0.8, rng.randf_range(-8.0, 8.0))
+
+
+## A yellow forklift. Its forks point toward local -Z.
+static func forklift(parent: Node3D, pos: Vector3, rot_y := 0.0) -> Node3D:
+	var g := group(parent, pos, rot_y)
+	var paint := mat(Color(0.88, 0.62, 0.08), 0.5, 0.2)
+	var dark := mat(Color(0.08, 0.08, 0.09), 0.6, 0.4)
+	var tire := mat(Color(0.04, 0.04, 0.04), 0.9)
+	var steel := mat(Color(0.3, 0.3, 0.32), 0.4, 0.8)
+	# Chassis (narrow, between the wheels), upper body and counterweight
+	box(g, Vector3(0.84, 0.35, 1.6), Vector3(0, 0.425, 0.2), dark)
+	box(g, Vector3(1.1, 0.35, 1.6), Vector3(0, 0.775, 0.2), paint)
+	box(g, Vector3(1.1, 0.7, 0.35), Vector3(0, 0.65, 1.175), dark)
+	# Seat, steering wheel
+	box(g, Vector3(0.5, 0.12, 0.45), Vector3(0, 1.01, 0.45), dark)
+	box(g, Vector3(0.5, 0.45, 0.1), Vector3(0, 1.3, 0.72), dark)
+	limb(g, Vector3(0, 0.95, -0.3), Vector3(0, 1.33, -0.22), 0.02, dark)
+	torus(g, 0.1, 0.13, Vector3(0, 1.35, -0.21), dark, Vector3(-60, 0, 0))
+	# Overhead guard: four posts and a roof frame
+	for x in [-0.5, 0.5]:
+		for z in [-0.45, 0.85]:
+			limb(g, Vector3(x, 0.95, z), Vector3(x, 2.15, z), 0.03, dark)
+		box(g, Vector3(0.04, 0.04, 1.3), Vector3(x, 2.168, 0.2), dark)  # 2 mm lower than the cross bars
+	for z in [-0.45, 0.2, 0.85]:
+		box(g, Vector3(1.06, 0.05, 0.05), Vector3(0, 2.175, z), dark)
+	sphere(g, 0.07, Vector3(0, 2.27, 0.85), mat(Color(0.8, 0.35, 0.05), 0.4))  # beacon (switched off)
+	# Mast, carriage and forks
+	for x in [-0.3, 0.3]:
+		box(g, Vector3(0.08, 2.2, 0.1), Vector3(x, 1.2, -0.68), steel)
+	box(g, Vector3(0.52, 0.08, 0.1), Vector3(0, 2.26, -0.68), steel)
+	box(g, Vector3(0.7, 0.45, 0.04), Vector3(0, 0.35, -0.76), dark)
+	for x in [-0.22, 0.22]:
+		box(g, Vector3(0.12, 0.05, 1.0), Vector3(x, 0.06, -1.28), steel)
+		box(g, Vector3(0.12, 0.415, 0.05), Vector3(x, 0.2925, -0.805), steel)
+	# Wheels: big at the front, small at the back
+	for x in [-0.53, 0.53]:
+		cylinder(g, 0.25, 0.25, 0.2, Vector3(x, 0.25, -0.35), tire, Vector3(0, 0, 90), 20)
+		cylinder(g, 0.12, 0.12, 0.22, Vector3(x, 0.25, -0.35), steel, Vector3(0, 0, 90), 8)
+		cylinder(g, 0.2, 0.2, 0.2, Vector3(x, 0.2, 0.75), tire, Vector3(0, 0, 90), 20)
+	solid_box(g, Vector3(1.1, 2.2, 3.15), Vector3(0, 1.1, -0.2))
+	return g
+
+
+## An oil drum. rot: to lay it down (then pos.y must be its radius, 0.3).
+static func barrel(parent: Node3D, pos: Vector3, color: Color, rot := Vector3.ZERO) -> Node3D:
+	var g := group(parent, pos)
+	g.rotation_degrees = rot
+	var paint := mat(color, 0.5, 0.4)
+	cylinder(g, 0.3, 0.3, 0.9, Vector3(0, 0.45, 0), paint, Vector3.ZERO, 20)
+	for y in [0.3, 0.6]:
+		torus(g, 0.29, 0.32, Vector3(0, y, 0), mat(color.darkened(0.3), 0.5, 0.5))
+	cylinder(g, 0.04, 0.04, 0.02, Vector3(0.15, 0.91, 0), mat(color.darkened(0.4), 0.5, 0.5), Vector3.ZERO, 8)
+	return g
+
+
+## A rusty drum with a fire in it. Returns {"node", "light", "flames"} to animate them.
+static func burn_barrel(parent: Node3D, pos: Vector3) -> Dictionary:
+	var g := group(parent, pos)
+	var rust := mat(Color(0.33, 0.17, 0.09), 0.9, 0.3)
+	cylinder(g, 0.3, 0.3, 0.9, Vector3(0, 0.45, 0), rust, Vector3.ZERO, 20)
+	torus(g, 0.28, 0.32, Vector3(0, 0.9, 0), mat(Color(0.2, 0.1, 0.06), 0.9, 0.3))
+	cylinder(g, 0.27, 0.27, 0.01, Vector3(0, 0.905, 0), mat(Color(0.06, 0.05, 0.05), 1.0), Vector3.ZERO, 20)
+	# Glowing holes punched in the side
+	for i in 5:
+		var a := TAU * i / 5.0 + 0.4
+		sphere(g, 0.035, Vector3(cos(a) * 0.3, 0.25 + (i % 2) * 0.12, sin(a) * 0.3),
+			glow(Color(1.0, 0.45, 0.08), 3.0), Vector3(1, 1, 1))
+	var flames: Array[MeshInstance3D] = []
+	var colors := [Color(1, 0.45, 0.05), Color(1, 0.75, 0.2), Color(1, 0.3, 0.02)]
+	for i in 5:
+		var a := TAU * i / 5.0
+		var r := 0.12 if i % 2 == 0 else 0.09
+		var f := cone(g, r, 0.5, Vector3(cos(a) * 0.1, 1.15, sin(a) * 0.1), glow(colors[i % 3], 4.0))
+		flames.append(f)
+	var light := OmniLight3D.new()
+	light.light_color = Color(1, 0.5, 0.18)
+	light.light_energy = 1.8
+	light.omni_range = 7.0
+	light.shadow_enabled = true
+	light.position = Vector3(0, 1.6, 0)
+	g.add_child(light)
+	# Embers that drift up
+	var embers := CPUParticles3D.new()
+	embers.amount = 18
+	embers.lifetime = 1.8
+	embers.position = Vector3(0, 1.0, 0)
+	embers.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	embers.emission_sphere_radius = 0.15
+	embers.direction = Vector3.UP
+	embers.spread = 20.0
+	embers.initial_velocity_min = 0.6
+	embers.initial_velocity_max = 1.3
+	embers.gravity = Vector3(0, 0.2, 0)
+	var spark := SphereMesh.new()
+	spark.radius = 0.012
+	spark.height = 0.024
+	spark.radial_segments = 4
+	spark.rings = 2
+	spark.material = glow(Color(1, 0.55, 0.1), 5.0)
+	embers.mesh = spark
+	g.add_child(embers)
+	solid_cylinder(g, 0.32, 1.0, Vector3(0, 0.5, 0))
+	return {"node": g, "light": light, "flames": flames}
+
+
+## An industrial lamp hanging from the ceiling, lighting straight down.
+## Returns {"node", "light" (null if the lamp is dead), "bulb"} to make it flicker.
+static func industrial_lamp(parent: Node3D, pos: Vector3, ceiling: float, on := true,
+		shadows := false) -> Dictionary:
+	var g := group(parent, pos)
+	var cord := ceiling - pos.y
+	cylinder(g, 0.012, 0.012, cord, Vector3(0, cord / 2.0, 0), mat(Color(0.05, 0.05, 0.05)), Vector3.ZERO, 6)
+	cylinder(g, 0.06, 0.06, 0.12, Vector3(0, 0.08, 0), mat(Color(0.1, 0.1, 0.1), 0.5, 0.6), Vector3.ZERO, 10)
+	# The shade is open underneath (no bottom cap) so the bulb shows
+	if not _meshes.has("lamp_shade"):
+		var m := CylinderMesh.new()
+		m.top_radius = 0.07
+		m.bottom_radius = 0.45
+		m.height = 0.3
+		m.radial_segments = 20
+		m.rings = 1
+		m.cap_bottom = false
+		_meshes["lamp_shade"] = m
+	_instance(g, _meshes["lamp_shade"], Vector3(0, -0.13, 0), two_sided(Color(0.16, 0.24, 0.2), 0.5, 0.5))
+	var bulb: StandardMaterial3D
+	var light: SpotLight3D = null
+	if on:
+		bulb = glow(Color(1.0, 0.86, 0.62), 5.0, true)
+		light = SpotLight3D.new()
+		light.light_color = Color(1.0, 0.86, 0.66)
+		light.light_energy = 4.0
+		light.spot_range = 9.5
+		light.spot_angle = 50.0
+		light.shadow_enabled = shadows
+		light.position = Vector3(0, -0.32, 0)  # below the bulb, or the bulb would cast a shadow
+		light.rotation_degrees.x = -90.0  # pointing down
+		g.add_child(light)
+	else:
+		bulb = mat(Color(0.25, 0.24, 0.22), 0.3)
+	sphere(g, 0.09, Vector3(0, -0.2, 0), bulb)
+	return {"node": g, "light": light, "bulb": bulb}
+
+
+## A Christmas tree that died a long time ago: dry, sagging, almost bare.
+## Its last two lights still glow, barely.
+static func dead_tree(parent: Node3D, pos: Vector3, height := 2.6) -> Node3D:
+	var g := group(parent, pos)
+	cylinder(g, 0.08, 0.11, 0.5, Vector3(0, 0.25, 0), mat(WOOD_DARK))
+	cylinder(g, 0.28, 0.22, 0.35, Vector3(0, 0.175, 0), mat(Color(0.3, 0.3, 0.32), 0.6, 0.6))  # bucket
+	var dry := mat(Color(0.3, 0.26, 0.15), 1.0)
+	for i in 4:
+		var r := (1.0 - i * 0.2) * height / 2.6
+		var h := height * 0.36
+		var y := 0.4 + i * height * 0.19 + h / 2
+		var tier := cone(g, r, h, Vector3(0, y, 0), dry)
+		tier.rotation_degrees = Vector3([4.0, -6.0, 7.0, -9.0][i], 0, [-5.0, 3.0, -4.0, 10.0][i])
+		# A few dull baubles... and two lights that still work
+		for j in 3:
+			var a := TAU * j / 3.0 + i * 1.3
+			var p := Vector3(cos(a) * r * 0.7, y - h * 0.25, sin(a) * r * 0.7)
+			var lit := (i == 1 and j == 0) or (i == 2 and j == 2)
+			sphere(g, 0.05, p, glow(Color(0.9, 0.15, 0.1), 0.8) if lit else mat(Color(0.35, 0.32, 0.3), 0.4, 0.5))
+	# The star has fallen over to one side
+	var star := group(g, Vector3(0.12, 0.4 + height * 0.94, 0))
+	star.rotation_degrees.z = -55.0
+	var dull_gold := mat(Color(0.5, 0.4, 0.2), 0.6, 0.6)
+	box(star, Vector3(0.24, 0.05, 0.03), Vector3.ZERO, dull_gold)
+	box(star, Vector3(0.05, 0.24, 0.03), Vector3.ZERO, dull_gold)
+	# Fallen needles all around (above the floor paint)
+	cylinder(g, 1.15, 1.15, 0.003, Vector3(0, 0.0035, 0), mat(Color(0.28, 0.22, 0.12), 1.0), Vector3.ZERO, 24)
+	# Old dusty presents that nobody opened
+	gift(g, Vector3(0.55, 0, 0.3), Vector3(0.35, 0.25, 0.3), Color(0.42, 0.2, 0.2), Color(0.5, 0.45, 0.35), 15)
+	gift(g, Vector3(-0.45, 0, 0.45), Vector3(0.3, 0.2, 0.3), Color(0.22, 0.32, 0.25), Color(0.5, 0.45, 0.35), -20)
+	gift(g, Vector3(0.1, 0, -0.6), Vector3(0.4, 0.3, 0.35), Color(0.25, 0.28, 0.4), Color(0.5, 0.45, 0.35), 40)
+	solid_cylinder(g, 0.6, 2.0, Vector3(0, 1.0, 0))
+	return g
+
+
+## A chain hanging from top, ending in a ring. Returns the pivot (to make it sway).
+## The links interlock: each one goes through the hole of the next one.
+static func chain(parent: Node3D, top: Vector3, length: float) -> Node3D:
+	var pivot := group(parent, top)
+	var steel := mat(Color(0.32, 0.31, 0.3), 0.5, 0.8)
+	var n := int(length / 0.068)
+	for i in n:
+		torus(pivot, 0.036, 0.068, Vector3(0, -0.052 - i * 0.068, 0), steel, Vector3(0, 90 * (i % 2), 90))
+	# The ring at the end goes through the last link too (without touching it)
+	torus(pivot, 0.07, 0.1, Vector3(0, -0.071 - n * 0.068, 0), steel, Vector3(0, 90 * (n % 2), 90))
+	return pivot
+
+
+## A metal locker (0.6 m wide, its front toward local +Z). ajar: its door is open a little.
+static func locker(parent: Node3D, pos: Vector3, rot_y: float, number: String, ajar := false) -> Node3D:
+	var g := group(parent, pos, rot_y)
+	var paint := mat(Color(0.3, 0.36, 0.38), 0.5, 0.5)
+	box(g, Vector3(0.6, 1.9, 0.02), Vector3(0, 0.95, -0.24), paint)  # back
+	for x in [-0.29, 0.29]:
+		box(g, Vector3(0.02, 1.9, 0.48), Vector3(x, 0.95, 0.01), paint)
+	box(g, Vector3(0.56, 0.02, 0.48), Vector3(0, 1.89, 0.01), paint)  # top
+	box(g, Vector3(0.56, 0.12, 0.48), Vector3(0, 0.06, 0.01), paint)  # bottom
+	box(g, Vector3(0.56, 0.02, 0.46), Vector3(0, 1.55, 0.0), paint)  # shelf
+	# The door turns around its hinge (front left corner)
+	var hinge := group(g, Vector3(-0.3, 0, 0.25), -35.0 if ajar else 0.0)
+	box(hinge, Vector3(0.6, 1.88, 0.02), Vector3(0.3, 0.95, 0.01), paint)
+	var slot := mat(Color(0.08, 0.08, 0.09), 0.8)
+	for i in 3:
+		box(hinge, Vector3(0.3, 0.02, 0.004), Vector3(0.3, 1.7 - i * 0.05, 0.022), slot)
+	box(hinge, Vector3(0.03, 0.12, 0.02), Vector3(0.52, 1.0, 0.03), mat(Color(0.6, 0.6, 0.62), 0.3, 0.8))
+	text(hinge, number, 32, Color(0.9, 0.9, 0.85), Vector3(0.3, 1.45, 0.021), 0.003, true)
+	if ajar:
+		# Someone's green coat is still on its hanger, and their hat is on the shelf
+		limb(g, Vector3(0, 1.425, 0), Vector3(0, 1.54, 0), 0.006, mat(Color(0.5, 0.5, 0.5), 0.4, 0.8))
+		cone(g, 0.17, 0.75, Vector3(0, 1.05, 0), mat(Color(0.1, 0.4, 0.18), 0.9))
+		cone(g, 0.1, 0.25, Vector3(0.1, 1.685, 0), mat(Color(0.1, 0.4, 0.18), 0.9))
+		sphere(g, 0.04, Vector3(0.1, 1.81, 0), mat(Color.WHITE, 1.0))
+	solid_box(g, Vector3(0.6, 1.9, 0.5), Vector3(0, 0.95, 0))
+	return g
+
+
+## The order terminal: an old computer on a steel stand, its screen toward local +Z.
+## Returns {"node", "screen" (Label3D), "glass" (material)} to animate the screen.
+static func terminal(parent: Node3D, pos: Vector3, rot_y := 0.0) -> Dictionary:
+	var g := group(parent, pos, rot_y)
+	var steel := mat(STEEL, 0.5, 0.6)
+	var beige := mat(Color(0.62, 0.6, 0.52), 0.7)
+	box(g, Vector3(0.9, 0.05, 0.6), Vector3(0, 0.025, 0), steel)  # foot
+	box(g, Vector3(0.3, 0.9, 0.3), Vector3(0, 0.5, 0), steel)  # column
+	box(g, Vector3(0.9, 0.06, 0.7), Vector3(0, 0.98, 0.05), steel)  # desk (top at 1.01)
+	box(g, Vector3(0.55, 0.03, 0.18), Vector3(0, 1.035, 0.24), beige, Vector3(6, 0, 0))  # keyboard
+	# The monitor: a big old CRT
+	box(g, Vector3(0.6, 0.48, 0.45), Vector3(0, 1.25, -0.1), beige)
+	box(g, Vector3(0.45, 0.36, 0.2), Vector3(0, 1.25, -0.42), beige)
+	var glass_mat := glow(Color(0.05, 0.25, 0.08), 0.6, true)
+	box(g, Vector3(0.46, 0.34, 0.01), Vector3(0, 1.27, 0.13), glass_mat)
+	var screen := text(g, "", 22, Color(0.4, 1.0, 0.5), Vector3(0, 1.27, 0.137), 0.0014)
+	screen.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	screen.width = 300.0
+	screen.autowrap_mode = TextServer.AUTOWRAP_OFF
+	# A small yellow plate on top
+	limb(g, Vector3(0, 1.49, -0.1), Vector3(0, 1.56, -0.1), 0.015, steel)
+	box(g, Vector3(0.62, 0.14, 0.02), Vector3(0, 1.63, -0.1), mat(SAFETY_YELLOW, 0.6))
+	text(g, "ORDER TERMINAL", 32, Color(0.08, 0.06, 0.04), Vector3(0, 1.63, -0.089), 0.0022, true)
+	# The cable down to the floor
+	limb(g, Vector3(0, 1.1, -0.52), Vector3(0, 0.05, -0.6), 0.015, mat(Color(0.05, 0.05, 0.05)))
+	var light := OmniLight3D.new()
+	light.light_color = Color(0.4, 1.0, 0.5)
+	light.light_energy = 0.6
+	light.omni_range = 2.4
+	light.position = Vector3(0, 1.3, 0.45)
+	g.add_child(light)
+	solid_box(g, Vector3(0.9, 1.5, 0.95), Vector3(0, 0.75, -0.075))
+	return {"node": g, "screen": screen, "glass": glass_mat}
+
+
+## An open steel bin for scrapped cubes, with a few broken ones already inside.
+static func scrap_bin(parent: Node3D, pos: Vector3, rot_y := 0.0) -> Node3D:
+	var g := group(parent, pos, rot_y)
+	var steel := mat(Color(0.28, 0.3, 0.3), 0.6, 0.6)
+	for z in [-0.475, 0.475]:
+		box(g, Vector3(1.0, 0.85, 0.05), Vector3(0, 0.425, z), steel)
+	for x in [-0.475, 0.475]:
+		box(g, Vector3(0.05, 0.85, 0.9), Vector3(x, 0.425, 0), steel)
+	box(g, Vector3(0.9, 0.05, 0.9), Vector3(0, 0.025, 0), steel)
+	box(g, Vector3(0.7, 0.16, 0.005), Vector3(0, 0.6, 0.5025), mat(SAFETY_YELLOW, 0.6))
+	text(g, "SCRAP", 48, Color(0.08, 0.06, 0.04), Vector3(0, 0.6, 0.5055), 0.0028, true)
+	# Broken cubes: dark blocks with a few faded stickers, never touching each other
+	var colors := [Color(0.5, 0.1, 0.1), Color(0.6, 0.55, 0.1), Color(0.1, 0.25, 0.5), Color(0.6, 0.6, 0.6)]
+	var spots := [Vector3(-0.2, 0.05, -0.2), Vector3(0.2, 0.05, -0.2), Vector3(-0.2, 0.05, 0.2),
+		Vector3(0.2, 0.05, 0.2), Vector3(0.0, 0.31, 0.0)]
+	var dark := mat(Color(0.05, 0.05, 0.06), 0.6)
+	for i in spots.size():
+		var piece := group(g, spots[i], i * 17.0)
+		box(piece, Vector3(0.25, 0.25, 0.25), Vector3(0, 0.125, 0), dark)
+		box(piece, Vector3(0.2, 0.01, 0.2), Vector3(0, 0.255, 0), mat(colors[i % colors.size()], 0.6))
+	solid_box(g, Vector3(1.0, 0.85, 1.0), Vector3(0, 0.425, 0))
+	return g

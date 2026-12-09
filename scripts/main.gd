@@ -1,26 +1,39 @@
 extends Node3D
-## Le jeu : on se promène dans l'atelier et dehors, puis on résout des cubes au socle.
+## The game: walk around the warehouse and outside, order cubes at the terminal,
+## solve them at the station and send them to Santa.
 ##
-## Les modes :
-##   WALK     : le lutin marche (WASD + souris). E pour utiliser ce qu'il regarde.
-##   SOLVE    : caméra autour du cube, on le tourne à la souris. E pour repartir.
-##   CUTSCENE : la première arrivée, en voiture (voir arrival.gd).
-##   KEYPAD   : le clavier à code du portail est ouvert.
+## Modes:
+##   WALK     : the elf walks (WASD + mouse). E uses what they are looking at.
+##   SOLVE    : the camera circles the cube, which is turned with the mouse. E to leave.
+##   CUTSCENE : the first arrival, by car (see arrival.gd).
+##   KEYPAD   : the gate's code keypad is open.
+##   TERMINAL : the order terminal's screen is open.
+##
+## A cube's journey: ordered at the terminal -> rides the incoming belt through the
+## back hatch -> lifted onto the station -> solved -> lowered onto the outgoing belt ->
+## through the "TO SANTA" hatch -> a letter from Santa. Ordering a new cube while one
+## waits on the station throws that one into the scrap bin.
 
-enum Mode { WALK, SOLVE, CUTSCENE, KEYPAD }
+enum Mode { WALK, SOLVE, CUTSCENE, KEYPAD, TERMINAL }
+## Where the cube is
+enum Station { EMPTY, INCOMING, READY, OUTGOING, SCRAPPING }
 
 const SCRAMBLE_MOVES := {2: 10, 3: 20, 4: 35, 5: 50}
 const DRAG_THRESHOLD := 12.0
-const CUBIE_SIZE := 0.25          ## Taille d'un petit cube en mètres
-const CUBE_LAYER := 2             ## Couche de collision du cube (voir rubik_cube.gd)
+const CUBIE_SIZE := 0.25          ## Size of a cubie, in metres
+const CUBE_LAYER := 2             ## Collision layer of the cube (see rubik_cube.gd)
 const PLAYER_START := Vector3(0, 0.1, 7.0)
 const USE_DISTANCE := 2.8
+const HOVER := 0.35               ## The cube floats this high above the station
+const OUTSIDE_FOG := Color(0.85, 0.88, 0.93)
+const INSIDE_FOG := Color(0.02, 0.02, 0.03)
 
 var mode := Mode.WALK
+var station := Station.EMPTY
 var paused := false
 
 var player: Player
-var workshop: Workshop
+var warehouse: Warehouse
 var outside: Outside
 var gate: Gate
 var arrival: Arrival
@@ -29,18 +42,21 @@ var solve_camera: Camera3D
 
 var cube: RubikCube
 var current_size := 2
-var delivering := false
 var cube_home := Vector3.ZERO
 
-# Caméra de résolution (tourne autour du cube)
+# Solve camera (it circles the cube)
 var yaw := 0.0
 var pitch := -0.35
 var distance := 2.0
+var _cam_distance := 2.0
 var _blend := 1.0
 var _blend_from := Transform3D()
 var _time := 0.0
+var _hover := 0.0   ## 0 -> 1: the cube starts floating up and down slowly
+var _inside := 0.0  ## 0 outside -> 1 in the warehouse (fades the fog and the light)
+var _told_to_order := false
 
-# Souris en mode résolution
+# The mouse in solve mode
 var _drag_start := Vector2.ZERO
 var _drag_body: Node = null
 var _drag_normal := Vector3.ZERO
@@ -56,17 +72,18 @@ var hint_label: Label
 var solve_ui: Control
 var status_label: Label
 var send_button: Button
-var size_buttons := {}
 var letter_panel: PanelContainer
 var letter_label: Label
 var pause_root: Control
 var pause_box: VBoxContainer
 var keypad: KeypadUI
+var terminal: TerminalUI
 var message_label: Label
 var _message_tween: Tween
 var _hint_time := 14.0
 var _letter_tween: Tween
 var wind: AudioStreamPlayer
+var hum: AudioStreamPlayer
 
 
 func _ready() -> void:
@@ -74,30 +91,32 @@ func _ready() -> void:
 	Player.ensure_input_actions()
 	_build_environment()
 
-	workshop = Workshop.new()
-	add_child(workshop)
+	warehouse = Warehouse.new()
+	add_child(warehouse)
 	outside = Outside.new()
 	add_child(outside)
 	gate = Gate.new()
 	add_child(gate)
 	gate.keypad_requested.connect(_open_keypad)
-	gate.mat_moved.connect(func(): _show_message("Il y avait un papier sous le tapis..."))
+	gate.mat_moved.connect(func(): _show_message("There was a piece of paper under the mat..."))
 	if GameState.gate_open:
 		gate.open(true)
 
 	player = Player.new()
-	# Tant que le portail est fermé, on commence dehors, devant le portail.
+	# While the gate is locked, the game starts outside, in front of the gate.
 	player.position = PLAYER_START if GameState.gate_open else Gate.ARRIVAL_SPOT
 	add_child(player)
 	outside.follow_target = player
-	gate.watch_target = player.camera  # la caméra de surveillance suit le lutin
+	gate.watch_target = player.camera  # the security camera follows the elf
 
 	solve_camera = Camera3D.new()
 	solve_camera.fov = 50.0
 	solve_camera.near = 0.02
 	add_child(solve_camera)
 
+	# The cube only shows up once it has been ordered
 	cube = RubikCube.new()
+	cube.visible = false
 	add_child(cube)
 	cube.solved.connect(_on_cube_solved)
 	cube.move_finished.connect(_on_move_finished)
@@ -107,22 +126,22 @@ func _ready() -> void:
 	GameState.sizes_changed.connect(_on_sizes_changed)
 	Settings.changed.connect(_apply_settings)
 	_apply_settings()
+	_refresh_ui()
 
-	_new_cube(GameState.unlocked_sizes.max())
+	# Ambient sounds: soft music, the wind outside, the hum of the warehouse inside
+	Sound.play_music("music_box", -16.0, 3.0)
+	wind = Sound.make_loop_player("wind", self, -30.0)
+	hum = Sound.make_loop_player("hum", self, -40.0)
+
 	if not GameState.arrived:
-		_start_arrival()  # la toute première fois : on arrive en voiture
+		_start_arrival()  # the very first time: arriving by car
 	else:
 		_set_mode(Mode.WALK, false)
 		if not GameState.gate_open:
-			_show_message("Le portail de l'usine est fermé. Il faut trouver le code...")
-
-	# Sons d'ambiance : musique douce, feu de cheminée (en 3D), vent dehors
-	Sound.play_music("music_box", -16.0, 3.0)
-	Sound.make_3d("fire", self, Workshop.FIREPLACE_MOUTH + Vector3(0.4, 0, 0), 0.0, 2.0, 16.0)
-	wind = Sound.make_loop_player("wind", self, -30.0)
+			_show_message("The warehouse gate is locked. You need the code...")
 
 
-# --- Arrivée et portail -------------------------------------------------------------
+# --- Arrival and gate -------------------------------------------------------------
 
 func _start_arrival() -> void:
 	arrival = Arrival.new()
@@ -130,14 +149,13 @@ func _start_arrival() -> void:
 	arrival.watch_target = player.camera
 	arrival.finished.connect(_on_arrival_finished)
 	arrival.gone.connect(_on_arrival_gone)
-	outside.follow_target = arrival.car  # la neige tombe autour de la voiture
-	gate.watch_target = arrival.camera   # la caméra de surveillance suit la voiture
+	outside.follow_target = arrival.car  # the snow falls around the car
+	gate.watch_target = arrival.camera   # the security camera follows the car
 	_set_mode(Mode.CUTSCENE, false)
 	arrival.start()
 
 
-## Le lutin est descendu : il est debout à côté de la voiture, tourné vers elle
-## (pour voir le renne repartir).
+## The elf got out: they stand next to the car, facing it (to watch the reindeer leave).
 func _on_arrival_finished() -> void:
 	GameState.mark_arrived()
 	outside.follow_target = player
@@ -148,10 +166,10 @@ func _on_arrival_finished() -> void:
 	_set_mode(Mode.WALK, false)
 
 
-## La voiture a disparu dans le ciel : on est seul devant le portail.
+## The car vanished into the sky: the elf is alone in front of the gate.
 func _on_arrival_gone() -> void:
 	arrival = null
-	_show_message("Le portail est fermé. Il faut le code...")
+	_show_message("The gate is locked. You need the code...")
 
 
 func _open_keypad() -> void:
@@ -171,7 +189,7 @@ func _on_code_submitted(entry: String) -> void:
 	if mode == Mode.KEYPAD:
 		_set_mode(Mode.WALK, false)
 	gate.open()
-	_show_message("Le portail s'ouvre... Bienvenue à l'usine du Père Noël.")
+	_show_message("The gate opens... Welcome to Santa's warehouse.")
 
 
 func _apply_settings() -> void:
@@ -179,7 +197,7 @@ func _apply_settings() -> void:
 	env.adjustment_brightness = Settings.brightness
 
 
-# --- Ciel, lumière ------------------------------------------------------------
+# --- Sky, light -------------------------------------------------------------------
 
 func _build_environment() -> void:
 	var sky_mat := ProceduralSkyMaterial.new()
@@ -200,7 +218,7 @@ func _build_environment() -> void:
 	env.glow_intensity = 0.6
 	env.ssao_enabled = true
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.85, 0.88, 0.93)
+	env.fog_light_color = OUTSIDE_FOG
 	env.fog_density = 0.012
 	env.fog_sky_affect = 0.3
 	var world_env := WorldEnvironment.new()
@@ -216,7 +234,27 @@ func _build_environment() -> void:
 	add_child(sun)
 
 
-# --- Cube -------------------------------------------------------------------
+## Inside the warehouse it is dark: thick black fog, almost no ambient light. Outside,
+## the pale winter haze. The two fade into each other at the door.
+func _update_atmosphere(delta: float) -> void:
+	var inside_now := player.is_inside() and mode != Mode.CUTSCENE
+	_inside = move_toward(_inside, 1.0 if inside_now else 0.0, delta * 1.2)
+	var t := smoothstep(0.0, 1.0, _inside)
+	env.fog_light_color = OUTSIDE_FOG.lerp(INSIDE_FOG, t)
+	env.fog_density = lerpf(0.012, 0.03, t)
+	env.ambient_light_energy = lerpf(0.75, 0.2, t)
+	# The wind is loud outside, muffled in the warehouse and in the car. Inside, the
+	# warehouse hums (louder and louder as the nights go by).
+	var wind_target := -26.0 if mode == Mode.CUTSCENE else lerpf(-9.0, -26.0, t)
+	var k := clampf(delta * 2.0, 0.0, 1.0)
+	wind.volume_db = lerpf(wind.volume_db, wind_target, k)
+	hum.volume_db = lerpf(hum.volume_db, lerpf(-40.0, -14.0 + GameState.dread() * 5.0, t), k)
+	if inside_now and station == Station.EMPTY and not _told_to_order:
+		_told_to_order = true
+		_show_message("Order a cube at the terminal.")
+
+
+# --- Cube ---------------------------------------------------------------------------
 
 func _cube_width() -> float:
 	return current_size * CUBIE_SIZE
@@ -231,81 +269,166 @@ func _min_distance() -> float:
 
 
 func _max_distance() -> float:
-	return _cube_width() * 4.5 + 1.5
+	return _cube_width() * 3.5 + 1.2
 
 
-func _new_cube(size: int) -> void:
+## Builds a new scrambled cube of this size (it is not shown yet).
+func _build_cube(size: int) -> void:
 	current_size = size
 	cube.rotation = Vector3.ZERO
 	cube.scale = Vector3.ONE * CUBIE_SIZE
 	cube.build(size)
 	cube.scramble(SCRAMBLE_MOVES[size])
 	cube.set_corruption(GameState.dread())
-	cube_home = Workshop.STATION_TOP + Vector3(0, 0.3 + _cube_width() / 2.0, 0)
-	cube.position = cube_home
+	cube_home = Warehouse.STATION_TOP + Vector3(0, HOVER + _cube_width() / 2.0, 0)
 	distance = _default_distance()
-	delivering = false
 	send_button.disabled = true
-	_set_status("Résous le cube %dx%d (récompense : %d or)" % [size, size, GameState.reward_for(size)])
-	_refresh_ui()
+	_set_status("Solve the %dx%d cube (reward: %d gold)" % [size, size, GameState.reward_for(size)])
 
 
 func _on_cube_solved() -> void:
-	if delivering:
+	if station != Station.READY:
 		return
 	Sound.play("solved", -2.0)
 	send_button.disabled = false
-	_set_status("Cube résolu ! Envoie-le au Père Noël.")
+	_set_status("Cube solved! Send it to Santa.")
 
 
 func _on_move_finished() -> void:
 	if cube.is_scrambled:
 		Sound.play("twist", -6.0, randf_range(0.9, 1.15))
-	if not delivering:
+	if station == Station.READY:
 		send_button.disabled = not cube.is_solved()
 
 
-## Le cube rétrécit, file dans le feu de la cheminée et monte vers le Père Noël.
-func _on_send_pressed() -> void:
-	# Pas pendant qu'un coup tourne encore : le cube pourrait être mélangé à l'arrivée.
-	if delivering or cube.has_pending_moves() or not cube.is_solved():
+# --- The order terminal and the conveyor belts ------------------------------------------
+
+func _open_terminal() -> void:
+	terminal.open({
+		"busy": station != Station.EMPTY and station != Station.READY,
+		"has_cube": station == Station.READY,
+		"cube_size": current_size,
+		"cube_solved": station == Station.READY and cube.is_solved(),
+	})
+	_set_mode(Mode.TERMINAL)
+
+
+func _on_order(size: int) -> void:
+	if mode != Mode.TERMINAL:
 		return
-	delivering = true
+	if station != Station.EMPTY and station != Station.READY:
+		terminal.show_error("STATION BUSY.")
+		return
+	if not GameState.is_unlocked(size):
+		if not GameState.try_unlock(size):
+			terminal.show_error("NOT ENOUGH GOLD (%d G NEEDED)." % GameState.price_for(size))
+			return
+		Sound.play("unlock", -8.0)
+	var scrapping := station == Station.READY
+	station = Station.SCRAPPING if scrapping else Station.INCOMING
+	warehouse.set_station_state(Warehouse.StationState.BUSY)
+	Sound.play("order", -2.0)
+	terminal.show_accepted(size, scrapping)
+	await get_tree().create_timer(0.9).timeout
+	if mode == Mode.TERMINAL:
+		_set_mode(Mode.WALK, false)
+	if scrapping:
+		await _scrap_cube()
+	_send_in(size)
+
+
+## The cube waiting on the station is thrown into the scrap bin.
+func _scrap_cube() -> void:
+	var start := cube.position
+	var small := _cube_width() * 0.45
+	var end := Warehouse.SCRAP_BIN + Vector3(0, 0.62 + small / 2.0, 0)
+	var peak := (start + end) / 2.0 + Vector3(0, 1.0, 0)
+	var t := create_tween().set_parallel()
+	# A curve through `peak` (a quadratic Bezier curve)
+	t.tween_method(func(k: float): cube.position = start.lerp(peak, k).lerp(peak.lerp(end, k), k), 0.0, 1.0, 0.9) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	t.tween_property(cube, "rotation", Vector3(PI, TAU, PI / 2.0), 0.9)
+	t.tween_property(cube, "scale", Vector3.ONE * CUBIE_SIZE * 0.45, 0.9)
+	t.chain().tween_callback(func(): Sound.play("scrap", -2.0))
+	t.tween_property(cube, "position:y", end.y - 0.2, 0.25)
+	t.chain().tween_callback(func(): cube.visible = false)
+	await t.finished
+
+
+## A new cube comes in on the incoming belt, then the station lifts it up.
+func _send_in(size: int) -> void:
+	station = Station.INCOMING
+	warehouse.set_station_state(Warehouse.StationState.BUSY)
+	_build_cube(size)
+	var w := _cube_width()
+	var start := Vector3(Warehouse.IN_START.x, Warehouse.BELT_TOP + 0.02 + w / 2.0, Warehouse.IN_START.z)
+	var stop_z := Warehouse.STATION_TOP.z - 0.9 - w / 2.0  # its front edge at the end of the belt
+	cube.position = start
+	cube.visible = true
+	warehouse.set_belt(Warehouse.IN_BELT, true)
+	var speed := Warehouse.BELT_SPEED
+	# The rubber strips of the hatch swing out of the way just before the cube reaches them
+	var reach := maxf(0.0, (Warehouse.IN_HATCH_Z - 0.25 - (start.z + w / 2.0)) / speed)
+	var ride := create_tween()
+	ride.tween_property(cube, "position:z", stop_z, (stop_z - start.z) / speed)
+	ride.parallel().tween_callback(warehouse.swing_strips.bind(Warehouse.IN_BELT, (w + 0.5) / speed)).set_delay(reach)
+	await ride.finished
+	warehouse.set_belt(Warehouse.IN_BELT, false)
+	var lift := create_tween()
+	lift.tween_property(cube, "position", cube_home, 0.8).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	await lift.finished
+	station = Station.READY
+	_hover = 0.0
+	warehouse.set_station_state(Warehouse.StationState.READY)
+	Sound.play("unlock", -6.0)
+	_show_message("A %dx%d cube has arrived. Solve it at the station." % [size, size])
+
+
+## The solved cube goes down onto the outgoing belt and leaves through the "TO SANTA" hatch.
+func _on_send_pressed() -> void:
+	# Not while a move is still turning: the cube could arrive scrambled.
+	if station != Station.READY or cube.has_pending_moves() or not cube.is_solved():
+		return
+	station = Station.OUTGOING
+	warehouse.set_station_state(Warehouse.StationState.BUSY)
 	send_button.disabled = true
 	Sound.play("send")
-	_set_status("Envoi par la cheminée...")
-	var tween := create_tween().set_parallel()
-	tween.tween_property(cube, "scale", Vector3.ONE * CUBIE_SIZE * 0.35, 1.1)
-	tween.tween_property(cube, "rotation", Vector3(0, TAU, 0), 1.1)
-	tween.tween_property(cube, "position", Workshop.FIREPLACE_MOUTH, 1.1) \
-		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	tween.chain().tween_property(cube, "position", Workshop.CHIMNEY_TOP, 0.9) \
-		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	await tween.finished
-	var letter := GameState.deliver(current_size)
-	_show_letter(letter)
-	# (si la sauvegarde a été effacée pendant l'envoi, cette taille n'est plus débloquée)
-	_new_cube(current_size if GameState.is_unlocked(current_size) else GameState.unlocked_sizes.max())
+	_set_mode(Mode.WALK, false)  # the elf watches it leave
+	var w := _cube_width()
+	var start := Vector3(Warehouse.STATION_TOP.x - 0.8 - w / 2.0, Warehouse.BELT_TOP + 0.02 + w / 2.0,
+		Warehouse.STATION_TOP.z)
+	var end_x := Warehouse.OUT_HATCH_X - 0.5 - w / 2.0  # just behind the wall, in the dark shed
+	var down := create_tween()
+	down.tween_property(cube, "position", start, 0.8).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	await down.finished
+	warehouse.set_belt(Warehouse.OUT_BELT, true)
+	var speed := Warehouse.BELT_SPEED
+	var reach := maxf(0.0, ((start.x - w / 2.0) - (Warehouse.OUT_HATCH_X + 0.25)) / speed)
+	var ride := create_tween()
+	ride.tween_property(cube, "position:x", end_x, (start.x - end_x) / speed)
+	ride.parallel().tween_callback(warehouse.swing_strips.bind(Warehouse.OUT_BELT, (w + 0.5) / speed)).set_delay(reach)
+	await ride.finished
+	warehouse.set_belt(Warehouse.OUT_BELT, false)
+	cube.visible = false
+	warehouse.flash_delivery()
+	station = Station.EMPTY
+	warehouse.set_station_state(Warehouse.StationState.EMPTY)
+	_show_letter(GameState.deliver(current_size))
 
 
-func _on_size_pressed(size: int) -> void:
-	if delivering:
-		return
-	if GameState.is_unlocked(size) or GameState.try_unlock(size):
-		_new_cube(size)
-	else:
-		_set_status("Pas assez d'or pour le %dx%d (il faut %d)." % [size, size, GameState.price_for(size)])
-
-
-## Appelé quand on débloque une taille... ou quand la sauvegarde est effacée
-## depuis le menu pause : dans ce cas on revient à un cube encore débloqué.
+## Called when a size is unlocked... or when the save is erased from the pause menu:
+## then the cube on the station disappears if its size is locked again.
 func _on_sizes_changed() -> void:
 	_refresh_ui()
-	if not delivering and not GameState.is_unlocked(current_size):
-		_new_cube(GameState.unlocked_sizes.max())
+	if station == Station.READY and not GameState.is_unlocked(current_size):
+		cube.visible = false
+		station = Station.EMPTY
+		warehouse.set_station_state(Warehouse.StationState.EMPTY)
+		if mode == Mode.SOLVE:
+			_set_mode(Mode.WALK, false)
 
 
-# --- Modes --------------------------------------------------------------------
+# --- Modes ----------------------------------------------------------------------------
 
 func _set_mode(new_mode: Mode, with_sound := true) -> void:
 	mode = new_mode
@@ -314,19 +437,21 @@ func _set_mode(new_mode: Mode, with_sound := true) -> void:
 	walk_hud.visible = mode == Mode.WALK
 	solve_ui.visible = mode == Mode.SOLVE
 	keypad.visible = mode == Mode.KEYPAD
+	terminal.visible = mode == Mode.TERMINAL
 	money_label.visible = mode != Mode.CUTSCENE
 	_drag_body = null
 	_orbiting = false
-	if mode == Mode.WALK or mode == Mode.KEYPAD:
+	if mode == Mode.WALK or mode == Mode.KEYPAD or mode == Mode.TERMINAL:
 		player.camera.current = true
 	elif mode == Mode.SOLVE:
-		if not delivering:
-			cube.position = cube_home
-		# La caméra part de la vue du lutin et glisse jusqu'au cube.
+		cube.position = cube_home
+		_hover = 0.0
+		# The camera starts from the elf's eyes and glides to the cube.
 		var to_player := player.global_position - cube_home
 		yaw = atan2(to_player.x, to_player.z)
 		pitch = -0.35
 		distance = _default_distance()
+		_cam_distance = distance
 		_blend_from = player.camera.global_transform
 		_blend = 0.0
 		solve_camera.global_transform = _blend_from
@@ -336,73 +461,97 @@ func _set_mode(new_mode: Mode, with_sound := true) -> void:
 
 func _update_controls() -> void:
 	player.controls_enabled = mode == Mode.WALK and not paused
-	# Dans la voiture aussi, on regarde autour de soi avec la souris.
+	# In the car too, the mouse looks around.
 	var look := (mode == Mode.WALK or mode == Mode.CUTSCENE) and not paused
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if look else Input.MOUSE_MODE_VISIBLE
 
 
-## Ce que le lutin peut utiliser avec E, selon ce qu'il regarde :
-## {"text": ..., "do": Callable}, ou {} s'il n'y a rien.
+## What the elf can use with E, depending on what they look at:
+## {"text": ..., "do": Callable}, {"text": ...} for a plain remark, or {} for nothing.
 func _find_interaction() -> Dictionary:
-	if _can_use_station():
-		return {"text": "résoudre le cube %dx%d" % [current_size, current_size], "do": _set_mode.bind(Mode.SOLVE)}
+	if station == Station.READY and _aims_at(cube_home, _cube_width() * 0.75 + 0.25):
+		return {"text": "solve the %dx%d cube" % [current_size, current_size], "do": _set_mode.bind(Mode.SOLVE)}
+	if _aims_at_terminal():
+		return {"text": "use the order terminal", "do": _open_terminal}
+	if station == Station.EMPTY and _aims_at(Warehouse.STATION_TOP + Vector3(0, 0.3, 0), 0.6):
+		return {"text": "Empty station: order a cube at the terminal"}
 	return gate.interaction(player)
 
 
-## Le lutin est-il assez près du socle, et vise-t-il le cube (ou juste à côté) ?
-func _can_use_station() -> bool:
-	if delivering:
+## Is the elf close enough to this point (on the station), and looking at it?
+func _aims_at(point: Vector3, radius: float) -> bool:
+	var to_point := point - player.camera.global_position
+	if Vector2(to_point.x, to_point.z).length() > USE_DISTANCE:
 		return false
-	var to_cube := cube_home - player.camera.global_position
-	if Vector2(to_cube.x, to_cube.z).length() > USE_DISTANCE:
-		return false
-	return player.aims_at_point(cube_home, _cube_width() * 0.75 + 0.25, USE_DISTANCE + 1.0)
+	return player.aims_at_point(point, radius, USE_DISTANCE + 1.0)
 
 
-# --- Boucle -----------------------------------------------------------------
+## The terminal is used from the front only, close to it, looking at its screen.
+func _aims_at_terminal() -> bool:
+	var screen := Warehouse.TERMINAL_SCREEN
+	var eye := player.camera.global_position
+	if eye.z < screen.z + 0.1 or Vector2(eye.x - screen.x, eye.z - screen.z).length() > 2.6:
+		return false
+	return player.aims_at_point(screen, 0.4, 3.0)
+
+
+# --- Loop ---------------------------------------------------------------------------
 
 func _process(delta: float) -> void:
 	_time += delta
-	# Le vent est fort dehors, et étouffé dans l'atelier ou dans la voiture
-	var wind_target := -26.0 if player.is_inside() or mode == Mode.CUTSCENE else -9.0
-	wind.volume_db = lerpf(wind.volume_db, wind_target, clampf(delta * 2.0, 0.0, 1.0))
+	_update_atmosphere(delta)
 	if mode == Mode.SOLVE:
 		_update_solve_camera(delta)
-	else:
-		if mode == Mode.WALK:
-			_update_walk_hud(delta)
-		# Le cube flotte doucement au-dessus du socle.
-		if not delivering:
-			cube.position = cube_home + Vector3(0, sin(_time * 1.5) * 0.04, 0)
+		return
+	if mode == Mode.WALK:
+		_update_walk_hud(delta)
+	# The cube floats gently above the station.
+	if station == Station.READY:
+		_hover = minf(_hover + delta * 0.5, 1.0)
+		cube.position = cube_home + Vector3(0, sin(_time * 1.5) * 0.04 * _hover, 0)
 
 
 func _update_walk_hud(delta: float) -> void:
 	var action := _find_interaction()
 	prompt_label.visible = not action.is_empty()
 	if prompt_label.visible:
-		prompt_label.text = "%s : %s" % [Player.key_label(KEY_E), action["text"]]
+		var text: String = action["text"]
+		if action.has("do"):
+			text = "%s: %s" % [Player.key_label(KEY_E), text]
+		prompt_label.text = text
 	if _hint_time > 0.0:
 		_hint_time -= delta
 		hint_label.modulate.a = clampf(_hint_time, 0.0, 1.0)
 
 
 func _update_solve_camera(delta: float) -> void:
-	# La caméra ne doit passer ni sous le plancher ni dans le plafond.
-	# Si elle irait trop haut (ou trop bas), elle se rapproche du cube.
-	var room_up := Workshop.HEIGHT - 0.4 - cube_home.y
-	var room_down := cube_home.y - 0.25
+	# The camera must go neither into the belts nor into the lamps. If it would go
+	# too high (or too low), it comes closer to the cube.
+	var room_up := Warehouse.CAMERA_CEILING - cube_home.y
+	var room_down := cube_home.y - (Warehouse.BELT_TOP + 0.15)
 	var min_d := _min_distance()
 	pitch = clampf(pitch,
 		-minf(asin(clampf(room_up / min_d, 0.0, 1.0)), 1.35),
 		minf(asin(clampf(room_down / min_d, 0.0, 1.0)), 1.2))
-	var height := -sin(pitch)  # > 0 : la caméra est au-dessus du cube
+	var height := -sin(pitch)  # > 0: the camera is above the cube
 	var d := distance
 	if height > 0.001:
 		d = minf(d, room_up / height)
 	elif height < -0.001:
 		d = minf(d, room_down / -height)
-	var offset := Vector3(cos(pitch) * sin(yaw), -sin(pitch), cos(pitch) * cos(yaw)) * d
-	var target := Transform3D(Basis(), cube_home + offset).looking_at(cube_home, Vector3.UP)
+	var dir := Vector3(cos(pitch) * sin(yaw), -sin(pitch), cos(pitch) * cos(yaw))
+	# Something between the cube and the camera (a column, the terminal...): the
+	# camera comes closer at once, and moves back smoothly.
+	var query := PhysicsRayQueryParameters3D.create(cube_home, cube_home + dir * (d + 0.2), Props.LAYER_WORLD)
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if not hit.is_empty():
+		var hit_pos: Vector3 = hit.position
+		d = maxf(minf(d, cube_home.distance_to(hit_pos) - 0.2), _cube_width() * 0.9)
+	if d < _cam_distance:
+		_cam_distance = d
+	else:
+		_cam_distance = lerpf(_cam_distance, d, clampf(delta * 6.0, 0.0, 1.0))
+	var target := Transform3D(Basis(), cube_home + dir * _cam_distance).looking_at(cube_home, Vector3.UP)
 	if _blend < 1.0:
 		_blend = minf(_blend + delta / 0.6, 1.0)
 		solve_camera.global_transform = _blend_from.interpolate_with(target, smoothstep(0.0, 1.0, _blend))
@@ -410,20 +559,20 @@ func _update_solve_camera(delta: float) -> void:
 		solve_camera.global_transform = target
 
 
-# --- Entrées ----------------------------------------------------------------
+# --- Input --------------------------------------------------------------------------
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.is_pressed() and not event.is_echo() \
 			and (event as InputEventKey).keycode == KEY_ESCAPE:
-		if mode == Mode.KEYPAD and not paused:
-			_set_mode(Mode.WALK, false)  # Échap ferme le clavier à code
+		if (mode == Mode.KEYPAD or mode == Mode.TERMINAL) and not paused:
+			_set_mode(Mode.WALK, false)  # Esc closes the keypad and the terminal
 		else:
 			_set_paused(not paused)
 		return
 	if paused or mode == Mode.CUTSCENE:
-		return  # (dans la voiture, Entrée et la souris sont gérées par arrival.gd)
+		return  # (in the car, Enter and the mouse are handled by arrival.gd)
 
-	if mode == Mode.KEYPAD:
+	if mode == Mode.KEYPAD or mode == Mode.TERMINAL:
 		if event.is_action_pressed("interact"):
 			_set_mode(Mode.WALK, false)
 		return
@@ -431,14 +580,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	if mode == Mode.WALK:
 		if event.is_action_pressed("interact"):
 			var action := _find_interaction()
-			if not action.is_empty():
+			if action.has("do"):
 				var use: Callable = action["do"]
 				use.call()
 		elif event is InputEventMouseButton and event.is_pressed():
-			_update_controls()  # reprend la souris si elle avait été libérée
+			_update_controls()  # takes the mouse back if it was released
 		return
 
-	# --- Mode résolution ---
+	# --- Solve mode ---
 	if event.is_action_pressed("interact"):
 		_set_mode(Mode.WALK)
 		return
@@ -462,7 +611,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
 		if _orbiting:
-			# screen_relative : même vitesse en fenêtre et en plein écran
+			# screen_relative: the same speed windowed and fullscreen
 			var sens := 0.006 * Settings.mouse_sensitivity
 			yaw -= mm.screen_relative.x * sens
 			pitch = clampf(pitch - mm.screen_relative.y * sens, -1.35, 1.2)
@@ -473,20 +622,20 @@ func _unhandled_input(event: InputEvent) -> void:
 				_apply_drag(drag)
 
 	elif event is InputEventKey and event.is_pressed() and not event.is_echo():
-		if delivering:
-			return  # le cube est déjà parti : on n'y touche plus
+		if station != Station.READY:
+			return  # the cube is already leaving: hands off
 		var key := event as InputEventKey
 		if key.keycode == KEY_Z and key.is_command_or_control_pressed():
 			cube.undo()
 		elif key.physical_keycode == KEY_QUOTELEFT or key.keycode == KEY_QUOTELEFT:
-			# Touche ` (en haut à gauche, sous Échap)
+			# The ` key (top left, under Esc)
 			cube.debug_solve()
 
 
 func _start_drag(screen_pos: Vector2) -> void:
 	_drag_start = screen_pos
 	_drag_used = false
-	if delivering:
+	if station != Station.READY:
 		_orbiting = true
 		return
 	var from := solve_camera.project_ray_origin(screen_pos)
@@ -498,7 +647,7 @@ func _start_drag(screen_pos: Vector2) -> void:
 		return
 	_drag_body = hit.collider
 	_drag_point = hit.position
-	# Normale arrondie à l'axe principal le plus proche.
+	# The normal, rounded to the nearest main axis.
 	var n: Vector3 = hit.normal
 	var axis := RubikCube._axis_of(n)
 	_drag_normal = Vector3.ZERO
@@ -506,7 +655,7 @@ func _start_drag(screen_pos: Vector2) -> void:
 
 
 func _apply_drag(drag: Vector2) -> void:
-	# Parmi les 2 axes du plan de la face, on prend celui qui suit le mieux la souris.
+	# Of the 2 axes in the face's plane, pick the one that follows the mouse best.
 	var best_dir := Vector3.ZERO
 	var best_dot := 0.0
 	var origin := solve_camera.unproject_position(_drag_point)
@@ -525,7 +674,7 @@ func _apply_drag(drag: Vector2) -> void:
 		cube.move_from_drag(_drag_body, _drag_normal, best_dir)
 
 
-# --- Interface --------------------------------------------------------------
+# --- Interface ----------------------------------------------------------------------
 
 func _build_ui() -> void:
 	var layer := CanvasLayer.new()
@@ -533,7 +682,7 @@ func _build_ui() -> void:
 	var root := _full_rect(Control.new())
 	layer.add_child(root)
 
-	# Or (toujours visible)
+	# Gold (always visible)
 	var top_margin := _full_rect(MarginContainer.new())
 	for side in ["left", "right", "top", "bottom"]:
 		top_margin.add_theme_constant_override("margin_" + side, 16)
@@ -546,7 +695,7 @@ func _build_ui() -> void:
 	_build_walk_hud(root)
 	_build_solve_ui(root)
 
-	# Lettre du Père Noël
+	# Santa's letter
 	letter_panel = PanelContainer.new()
 	letter_panel.set_anchors_preset(Control.PRESET_CENTER)
 	letter_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -564,7 +713,7 @@ func _build_ui() -> void:
 	letter_panel.visible = false
 	root.add_child(letter_panel)
 
-	# Petits messages en haut de l'écran (« Le portail est fermé... »)
+	# Short messages at the top of the screen ("The gate is locked...")
 	message_label = _full_rect(_label("", 24, Color(1, 0.95, 0.8))) as Label
 	message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	message_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
@@ -577,10 +726,15 @@ func _build_ui() -> void:
 	keypad.submitted.connect(_on_code_submitted)
 	root.add_child(keypad)
 
+	terminal = TerminalUI.new()
+	terminal.visible = false
+	terminal.ordered.connect(_on_order)
+	root.add_child(terminal)
+
 	_build_pause_menu()
 
 
-## Viseur, message « E : résoudre » et rappel des touches.
+## The crosshair, the "E: ..." prompt and the controls reminder.
 func _build_walk_hud(root: Control) -> void:
 	walk_hud = _full_rect(Control.new())
 	root.add_child(walk_hud)
@@ -604,7 +758,7 @@ func _build_walk_hud(root: Control) -> void:
 	var keys := "%s%s%s%s" % [Player.key_label(KEY_W), Player.key_label(KEY_A),
 		Player.key_label(KEY_S), Player.key_label(KEY_D)]
 	hint_label = _full_rect(_label(
-		"%s : marcher   |   Souris : regarder   |   Maj : courir   |   Espace : sauter   |   %s : utiliser   |   Échap : pause"
+		"%s: walk   |   Mouse: look   |   Shift: run   |   Space: jump   |   %s: use   |   Esc: pause"
 		% [keys, Player.key_label(KEY_E)], 18, Color.WHITE)) as Label
 	hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
@@ -612,7 +766,7 @@ func _build_walk_hud(root: Control) -> void:
 	walk_hud.add_child(hint_label)
 
 
-## Boutons de taille, statut, bouton d'envoi et aide (mode résolution).
+## Status, the send button and the controls (solve mode).
 func _build_solve_ui(root: Control) -> void:
 	solve_ui = _full_rect(MarginContainer.new())
 	for side in ["left", "right", "top", "bottom"]:
@@ -621,22 +775,6 @@ func _build_solve_ui(root: Control) -> void:
 
 	var vbox := _full_rect(VBoxContainer.new())
 	solve_ui.add_child(vbox)
-
-	var top := HBoxContainer.new()
-	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vbox.add_child(top)
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top.add_child(spacer)
-	for size in GameState.CUBES:
-		var b := Button.new()
-		b.custom_minimum_size = Vector2(120, 40)
-		b.focus_mode = Control.FOCUS_NONE
-		b.pressed.connect(_on_size_pressed.bind(size))
-		b.pressed.connect(func(): Sound.play("click", -4.0))
-		top.add_child(b)
-		size_buttons[size] = b
 
 	var mid := Control.new()
 	mid.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -649,15 +787,15 @@ func _build_solve_ui(root: Control) -> void:
 	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bottom.add_theme_constant_override("separation", 12)
 	vbox.add_child(bottom)
-	send_button = UIStyle.button("Envoyer au Père Noël", 22, Vector2(260, 48))
+	send_button = UIStyle.button("Send to Santa", 22, Vector2(260, 48))
 	send_button.pressed.connect(_on_send_pressed)
 	bottom.add_child(send_button)
-	var leave := UIStyle.button("Quitter le poste (%s)" % Player.key_label(KEY_E), 20, Vector2(220, 48))
-	leave.pressed.connect(_set_mode.bind(Mode.WALK, false))  # le bouton fait déjà « clic »
+	var leave := UIStyle.button("Leave the station (%s)" % Player.key_label(KEY_E), 20, Vector2(240, 48))
+	leave.pressed.connect(_set_mode.bind(Mode.WALK, false))  # the button already clicks
 	bottom.add_child(leave)
 	bottom.add_child(_label(
-		"Clic gauche + glisser sur le cube : tourner une tranche   |   Clic droit (ou glisser à côté) : tourner autour\n" +
-		"Molette : zoom   |   Ctrl+Z : annuler   |   Échap : pause   |   ` : résoudre (debug)", 14, Color.WHITE))
+		"Left click + drag on the cube: turn a slice   |   Right click (or drag beside it): orbit\n" +
+		"Wheel: zoom   |   Ctrl+Z: undo   |   Esc: pause   |   `: solve (debug)", 14, Color.WHITE))
 
 
 func _build_pause_menu() -> void:
@@ -684,13 +822,13 @@ func _build_pause_menu() -> void:
 	var title := UIStyle.label("Pause", 48, UIStyle.GOLD, 10)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pause_box.add_child(title)
-	var resume := UIStyle.button("Reprendre")
+	var resume := UIStyle.button("Resume")
 	resume.pressed.connect(_set_paused.bind(false))
 	pause_box.add_child(resume)
-	var settings := UIStyle.button("Paramètres")
+	var settings := UIStyle.button("Settings")
 	settings.pressed.connect(_open_settings)
 	pause_box.add_child(settings)
-	var to_menu := UIStyle.button("Menu principal")
+	var to_menu := UIStyle.button("Main menu")
 	to_menu.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/menu.tscn"))
 	pause_box.add_child(to_menu)
 
@@ -735,13 +873,7 @@ func _label(text: String, font_size: int, color: Color) -> Label:
 
 
 func _refresh_ui() -> void:
-	money_label.text = "Or : %d" % GameState.money
-	for size in size_buttons:
-		var b: Button = size_buttons[size]
-		if GameState.is_unlocked(size):
-			b.text = "%dx%d" % [size, size] + ("  <" if size == current_size else "")
-		else:
-			b.text = "%dx%d  (%d or)" % [size, size, GameState.price_for(size)]
+	money_label.text = "Gold: %d" % GameState.money
 
 
 func _set_status(text: String) -> void:
@@ -760,10 +892,10 @@ func _show_message(text: String) -> void:
 
 func _show_letter(text: String) -> void:
 	Sound.play("letter")
-	letter_label.text = "Lettre du Père Noël :\n\n« %s »" % text
+	letter_label.text = "A letter from Santa:\n\n\"%s\"" % text
 	letter_panel.visible = true
 	letter_panel.modulate.a = 1.0
-	# Une nouvelle lettre remplace l'ancienne (sinon l'ancienne la ferait disparaître trop tôt).
+	# A new letter replaces the old one (otherwise the old one would hide it too soon).
 	if _letter_tween:
 		_letter_tween.kill()
 	_letter_tween = create_tween()

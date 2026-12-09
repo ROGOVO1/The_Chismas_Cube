@@ -1,14 +1,14 @@
 class_name Arrival
 extends Node3D
-## La toute première arrivée à l'usine : le lutin est assis à la place du passager,
-## un renne conduit. La voiture traverse la forêt et s'arrête devant le portail.
-## On descend avec E... et le renne repart comme dans un dessin animé :
-## coup de klaxon, roues qui patinent, boing ! demi-tour en l'air, et zoom vers le ciel.
+## The very first arrival at the warehouse: the elf sits in the passenger seat,
+## a reindeer drives. The car crosses the forest and stops in front of the gate.
+## The elf gets out with E... and the reindeer drives off like in a cartoon:
+## a honk, spinning wheels, boing! a U-turn in mid-air, and a zoom into the sky.
 ##
-## On peut regarder autour de soi avec la souris. Entrée pour passer le trajet.
+## The mouse looks around. Enter skips the ride.
 
-signal finished  ## Le lutin est descendu de la voiture (le jeu reprend la main)
-signal gone      ## La voiture a disparu dans le ciel
+signal finished  ## The elf got out of the car (the game takes over)
+signal gone      ## The car vanished into the sky
 
 enum Stage { DRIVING, PARKED, LEAVING, GONE }
 
@@ -18,7 +18,7 @@ const STOP_Z := 31.5
 const WHEEL_RADIUS := 0.34
 const JUMP_HEIGHT := 2.6
 
-## Ce que le renne fixe du regard une fois la voiture garée (la caméra du lutin)
+## What the reindeer stares at once the car is parked (the elf's camera)
 var watch_target: Node3D
 var car: Node3D
 var camera: Camera3D
@@ -26,17 +26,17 @@ var camera: Camera3D
 var _stage := Stage.DRIVING
 var _look: Node3D
 var _head: Node3D
-var _body: Node            ## la collision de la voiture
+var _body: Node            ## the car's collision
 var _wheels: Array = []
 var _engine: AudioStreamPlayer3D
 var _drive: Tween
 var _talk: Tween
 var _pulse: Tween
-var _tweens: Array[Tween] = []  ## tout ce qu'on met en pause avec le menu pause
+var _tweens: Array[Tween] = []  ## everything the pause menu pauses
 var _spray: CPUParticles3D
 var _trail: CPUParticles3D
 var _ui: CanvasLayer
-var _bars: Array[Control] = []  ## bandes noires + aide, cachées quand on descend
+var _bars: Array[Control] = []  ## black bars + help, hidden when the elf gets out
 var _hint: Label
 var _subtitle: Label
 var _exit_hint: Label
@@ -45,8 +45,8 @@ var _yaw := 0.0
 var _pitch := 0.0
 var _last_z := START_Z
 var _speed := 0.0
-var _spin := 0.0  ## les roues qui patinent (en plus de la vitesse)
-var _rev := 0.0   ## le moteur qui rugit
+var _spin := 0.0  ## the spinning wheels (on top of the speed)
+var _rev := 0.0   ## the roaring engine
 var _time := 0.0
 var _staring := false
 var _paused := false
@@ -69,7 +69,7 @@ func _ready() -> void:
 	_build_ui()
 
 
-## Lance le trajet. Le renne parle pendant que la voiture roule.
+## Starts the ride. The reindeer talks while the car drives.
 func start() -> void:
 	camera.current = true
 	_fade.color.a = 1.0
@@ -79,20 +79,20 @@ func start() -> void:
 	_drive.tween_property(car, "position:z", CRUISE_END_Z, 9.0)
 	_drive.tween_property(car, "position:z", STOP_Z, 4.8) \
 		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	_drive.tween_callback(func(): _staring = true)  # garé : le renne se tourne vers toi
+	_drive.tween_callback(func(): _staring = true)  # parked: the reindeer turns toward you
 
 	_talk = _track(create_tween())
 	_talk.tween_interval(1.0)
-	_line("Le renne conduit sans un mot. À la radio, un vieil air de Noël.", 4.0, true)
-	_line("Renne : Alors c'est toi, le nouveau lutin des cubes ?", 3.5)
-	_line("Renne : Le dernier... on ne l'a jamais revu.", 3.5)
+	_line("The reindeer drives without a word. An old Christmas tune plays on the radio.", 4.0, true)
+	_line("Reindeer: So you're the new cube elf?", 3.5)
+	_line("Reindeer: The last one... we never saw them again.", 3.5)
 	_talk.tween_interval(0.8)
-	_line("Renne : Terminus. L'usine est derrière ce portail.", 3.0)
-	_line("Renne : Le code ? Le Père Noël le cache toujours sous quelque chose...", 4.0)
+	_line("Reindeer: Last stop. The warehouse is behind that gate.", 3.0)
+	_line("Reindeer: The code? Santa always hides it under something...", 4.0)
 	_talk.tween_callback(_park)
 
 
-## Ajoute une réplique à la timeline : affichée pendant hold secondes.
+## Adds a line to the timeline: shown for `hold` seconds.
 func _line(text: String, hold: float, narration := false) -> void:
 	_talk.tween_callback(_say.bind(text, narration))
 	_talk.tween_interval(hold)
@@ -105,12 +105,12 @@ func _say(text: String, narration: bool) -> void:
 	_subtitle.add_theme_color_override("font_color", Color(0.75, 0.75, 0.8) if narration else Color.WHITE)
 
 
-## Entrée : on passe directement à l'arrivée (la voiture est garée, on peut descendre).
+## Enter: skip straight to the arrival (the car is parked, the elf can get out).
 func skip() -> void:
 	_park()
 
 
-## La voiture est garée devant le portail : « E : sortir de la voiture ».
+## The car is parked in front of the gate: "E: get out of the car".
 func _park() -> void:
 	if _stage != Stage.DRIVING:
 		return
@@ -121,16 +121,16 @@ func _park() -> void:
 	car.position.z = STOP_Z
 	_last_z = STOP_Z
 	_staring = true
-	_say("Renne : Allez, descends. Il n'aime pas attendre.", false)
-	_hint.text = "Souris : regarder"
-	_exit_hint.text = "%s : sortir de la voiture" % Player.key_label(KEY_E)
+	_say("Reindeer: Go on, get out. He doesn't like waiting.", false)
+	_hint.text = "Mouse: look"
+	_exit_hint.text = "%s: get out of the car" % Player.key_label(KEY_E)
 	_exit_hint.visible = true
 	_pulse = _track(create_tween().set_loops())
 	_pulse.tween_property(_exit_hint, "modulate:a", 0.45, 0.6).set_trans(Tween.TRANS_SINE)
 	_pulse.tween_property(_exit_hint, "modulate:a", 1.0, 0.6).set_trans(Tween.TRANS_SINE)
 
 
-## E : on ouvre la portière et on descend. Le jeu reprend la main, et la voiture repart.
+## E: the door opens and the elf gets out. The game takes over, and the car leaves.
 func _exit_car() -> void:
 	if _stage != Stage.PARKED:
 		return
@@ -150,28 +150,28 @@ func _exit_car() -> void:
 func _step_out() -> void:
 	for bar in _bars:
 		bar.visible = false
-	finished.emit()  # le lutin est maintenant debout à côté de la voiture
+	finished.emit()  # the elf now stands next to the car
 	_leave()
 
 
-# --- Le départ, façon dessin animé -------------------------------------------------
+# --- The departure, cartoon style -------------------------------------------------
 
 func _leave() -> void:
 	if _body and is_instance_valid(_body):
-		_body.queue_free()  # pour que le lutin ne se cogne pas dedans pendant le départ
+		_body.queue_free()  # so the elf never bumps into it while it leaves
 	var t := _track(create_tween())
-	# Bip bip ! (le renne te regarde encore une seconde...)
+	# Beep beep! (the reindeer looks at you for one more second...)
 	t.tween_interval(1.0)
 	t.tween_callback(Sound.play.bind("honk", -3.0, 1.0))
 	t.tween_interval(0.28)
 	t.tween_callback(Sound.play.bind("honk", -3.0, 1.12))
 	t.tween_interval(0.6)
-	# Les roues patinent, la neige gicle, la voiture s'écrase comme un ressort
+	# The wheels spin, the snow sprays, the car squashes like a spring
 	t.tween_callback(_burnout)
 	t.tween_property(car, "scale", Vector3(1.12, 0.78, 1.1), 0.5) \
 		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	t.tween_interval(0.45)
-	# Boing ! Elle bondit et fait demi-tour en l'air
+	# Boing! It jumps and makes a U-turn in mid-air
 	t.tween_callback(_jump)
 	t.tween_property(car, "position:y", JUMP_HEIGHT, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	t.parallel().tween_property(car, "scale", Vector3(0.88, 1.25, 0.9), 0.2)
@@ -179,12 +179,12 @@ func _leave() -> void:
 		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	t.tween_property(car, "scale", Vector3.ONE, 0.3).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 	t.tween_interval(0.15)
-	# Zoom ! Elle file vers le ciel, au-dessus de la forêt, en laissant des étincelles
+	# Zoom! It flies off into the sky, above the forest, leaving sparks behind
 	t.tween_callback(_zoom)
 	t.tween_method(_fly, 0.0, 1.0, 2.4).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	t.parallel().tween_property(car, "rotation:x", 0.35, 0.5)
 	t.parallel().tween_property(car, "scale", Vector3(0.85, 0.85, 1.45), 0.5)
-	# Une petite étoile qui scintille... et plus rien.
+	# A little twinkling star... and then nothing.
 	t.tween_callback(_twinkle)
 	t.tween_callback(_vanish)
 
@@ -198,7 +198,7 @@ func _burnout() -> void:
 
 
 func _jump() -> void:
-	_staring = false  # le renne regarde enfin la route
+	_staring = false  # the reindeer finally looks at the road
 	_spray.emitting = false
 	Sound.play("boing", -2.0)
 	_puff(Vector3(car.global_position.x, 0.2, car.global_position.z))
@@ -209,7 +209,7 @@ func _zoom() -> void:
 	_trail.emitting = true
 
 
-## u va de 0 à 1 : une courbe qui monte de plus en plus vers le ciel.
+## u goes from 0 to 1: a curve that rises more and more steeply into the sky.
 func _fly(u: float) -> void:
 	var a := Vector3(0, JUMP_HEIGHT, STOP_Z)
 	var b := Vector3(0, 8.0, STOP_Z + 15.0)
@@ -217,7 +217,7 @@ func _fly(u: float) -> void:
 	car.position = a.lerp(b, u).lerp(b.lerp(c, u), u)
 
 
-## Une étoile dorée qui scintille là où la voiture a disparu.
+## A golden star that twinkles where the car vanished.
 func _twinkle() -> void:
 	Sound.play("twinkle", -4.0)
 	var star := Node3D.new()
@@ -239,13 +239,13 @@ func _vanish() -> void:
 	car.queue_free()
 	car = null
 	gone.emit()
-	# On laisse le temps à l'étoile de finir de scintiller, puis on s'en va.
+	# Give the star time to finish twinkling, then go away.
 	var t := _track(create_tween())
 	t.tween_interval(1.5)
 	t.tween_callback(queue_free)
 
 
-## Un nuage de neige qui éclate (quand la voiture bondit).
+## A puff of snow that bursts (when the car jumps).
 func _puff(at: Vector3) -> void:
 	var p := _snow_particles(40, 1.0)
 	p.one_shot = true
@@ -280,7 +280,7 @@ func _snow_particles(amount: int, lifetime: float) -> CPUParticles3D:
 
 
 func _build_particles() -> void:
-	# La neige qui gicle derrière les roues arrière
+	# The snow spraying behind the rear wheels
 	_spray = _snow_particles(70, 0.8)
 	_spray.position = Vector3(0, 0.15, 1.75)
 	_spray.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
@@ -291,7 +291,7 @@ func _build_particles() -> void:
 	_spray.initial_velocity_max = 7.0
 	_spray.gravity = Vector3(0, -9.8, 0)
 	car.add_child(_spray)
-	# La traînée d'étincelles dorées quand elle s'envole
+	# The trail of golden sparks when it flies away
 	_trail = CPUParticles3D.new()
 	_trail.amount = 90
 	_trail.lifetime = 1.0
@@ -315,9 +315,9 @@ func _build_particles() -> void:
 	car.add_child(_trail)
 
 
-# --- Pause, entrées, animation -----------------------------------------------------
+# --- Pause, input, animation ------------------------------------------------------
 
-## Le menu pause met tout en pause (trajet, répliques, départ).
+## The pause menu pauses everything (the ride, the lines, the departure).
 func set_paused(value: bool) -> void:
 	_paused = value
 	for tween in _tweens:
@@ -353,7 +353,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			_exit_car()
 	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		# Regarder autour de soi, assis dans la voiture
+		# Looking around, sitting in the car
 		var motion := event as InputEventMouseMotion
 		var sens := 0.0025 * Settings.mouse_sensitivity
 		_yaw = clampf(_yaw - motion.screen_relative.x * sens, deg_to_rad(-120), deg_to_rad(120))
@@ -367,14 +367,14 @@ func _process(delta: float) -> void:
 	_time += delta
 	var z := car.position.z
 	if _stage == Stage.LEAVING:
-		_speed = 0.0  # en l'air, seules les roues qui patinent comptent
+		_speed = 0.0  # in the air, only the spinning wheels count
 	elif delta > 0.0:
 		_speed = lerpf(_speed, (_last_z - z) / delta, clampf(delta * 8.0, 0.0, 1.0))
 	_last_z = z
 	for w: Node3D in _wheels:
 		w.rotation.x -= (_speed + _spin) * delta / WHEEL_RADIUS
 	if _stage == Stage.DRIVING or _stage == Stage.PARKED:
-		# La voiture vibre un peu sur la neige (moteur au ralenti une fois garée)
+		# The car shakes a little on the snow (the engine idles once it is parked)
 		var shake := clampf(_speed / 5.0, 0.15, 1.0)
 		car.position.y = (sin(_time * 17.0) * 0.006 + sin(_time * 5.3) * 0.01) * shake
 		car.rotation.z = sin(_time * 3.1) * 0.006 * shake
@@ -382,8 +382,8 @@ func _process(delta: float) -> void:
 	_update_head(delta)
 
 
-## En roulant, le renne regarde la route. Garé, il tourne la tête vers le lutin...
-## et continue de le suivre des yeux quand il est descendu, jusqu'au départ.
+## While driving, the reindeer watches the road. Parked, it turns its head toward the elf...
+## and keeps following them with its eyes once they got out, until it leaves.
 func _update_head(delta: float) -> void:
 	var target := Basis(Vector3.UP, sin(_time * 0.7) * 0.12)
 	if _staring:
@@ -397,7 +397,7 @@ func _update_head(delta: float) -> void:
 	_head.basis = _head.basis.slerp(target, clampf(delta * 2.5, 0.0, 1.0))
 
 
-# --- Bandes noires, sous-titres, fondu ---------------------------------------------
+# --- Black bars, subtitles, fade --------------------------------------------------
 
 func _build_ui() -> void:
 	_ui = CanvasLayer.new()
@@ -428,7 +428,7 @@ func _build_ui() -> void:
 	_subtitle.offset_bottom = -96
 	_ui.add_child(_subtitle)
 
-	# « E : sortir de la voiture », au milieu de l'écran, quand la voiture est garée
+	# "E: get out of the car", in the middle of the screen, when the car is parked
 	_exit_hint = UIStyle.label("", 30, UIStyle.GOLD, 8)
 	_exit_hint.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_exit_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -438,7 +438,7 @@ func _build_ui() -> void:
 	_exit_hint.visible = false
 	_ui.add_child(_exit_hint)
 
-	_hint = UIStyle.label("Souris : regarder   |   Entrée : passer", 16, Color(1, 1, 1, 0.6), 4)
+	_hint = UIStyle.label("Mouse: look   |   Enter: skip", 16, Color(1, 1, 1, 0.6), 4)
 	_hint.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -446,7 +446,7 @@ func _build_ui() -> void:
 	_hint.offset_right = -24
 	_hint.offset_bottom = -28
 	_ui.add_child(_hint)
-	_bars.append(_hint)  # caché en même temps que les bandes
+	_bars.append(_hint)  # hidden together with the bars
 
 	_fade = ColorRect.new()
 	_fade.color = Color.BLACK

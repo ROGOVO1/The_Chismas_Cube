@@ -1,5 +1,5 @@
 extends Node
-## Paramètres du joueur (autoload « Settings »), sauvegardés dans user://settings.cfg
+## The player's settings (autoload "Settings"), saved to user://settings.cfg
 
 signal changed
 
@@ -28,8 +28,8 @@ func apply() -> void:
 	changed.emit()
 
 
-## Plein écran. On ne touche à la fenêtre que si c'est vraiment nécessaire :
-## avant, une fenêtre agrandie reprenait sa petite taille à chaque réglage de volume.
+## Fullscreen. The window is only touched when really needed: before, a maximised
+## window went back to its small size every time a volume was changed.
 func _apply_window_mode() -> void:
 	if not can_change_window_mode():
 		return
@@ -42,15 +42,15 @@ func _apply_window_mode() -> void:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 
 
-## Quand le jeu est affiché à l'intérieur de l'éditeur Godot (onglet « Jeu »),
-## sa fenêtre ne peut pas passer en plein écran.
+## When the game is shown inside the Godot editor ("Game" tab), its window cannot
+## go fullscreen.
 static func can_change_window_mode() -> bool:
 	if Engine.has_method("is_embedded_in_editor") and Engine.call("is_embedded_in_editor"):
 		return false
 	return DisplayServer.get_name() != "headless"
 
 
-## F11 : plein écran, partout dans le jeu.
+## F11: fullscreen, anywhere in the game.
 func _input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if key and key.pressed and not key.echo and key.keycode == KEY_F11 and can_change_window_mode():
@@ -58,7 +58,7 @@ func _input(event: InputEvent) -> void:
 		set_value("fullscreen", not fullscreen)
 
 
-## Crée un canal audio (envoyé vers « Master ») s'il n'existe pas encore.
+## Creates an audio bus (sent to "Master") if it does not exist yet.
 static func ensure_bus(bus_name: String) -> int:
 	var index := AudioServer.get_bus_index(bus_name)
 	if index == -1:

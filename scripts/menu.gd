@@ -1,8 +1,8 @@
 extends Node3D
-## Menu d'accueil : Commencer, Paramètres, Quitter.
-## En fond : un cube qui flotte et se mélange tout seul sous la neige.
+## Main menu: Start, Settings, Quit.
+## In the background: a cube that floats and scrambles itself in the snow.
 
-const GAME_SCENE := "res://scenes/intro.tscn"  ## La cinématique, puis le jeu
+const GAME_SCENE := "res://scenes/intro.tscn"  ## The intro cutscene, then the game
 
 var cube: RubikCube
 var env: Environment
@@ -69,7 +69,7 @@ func _build_world() -> void:
 	add_child(make_snow())
 
 
-## Flocons de neige qui tombent doucement (aussi utilisé par le jeu).
+## Snowflakes falling gently (the game uses them too).
 static func make_snow() -> GPUParticles3D:
 	var snow := GPUParticles3D.new()
 	snow.amount = 500
@@ -121,34 +121,34 @@ func _build_ui() -> void:
 
 	title = UIStyle.label("The_Chrismas_Cube", 64, UIStyle.GOLD, 12)
 	menu_box.add_child(title)
-	var subtitle := UIStyle.label("Résous. Emballe. Envoie. Ne te retourne pas.", 22, Color.WHITE, 6)
+	var subtitle := UIStyle.label("Order. Solve. Send. Don't look back.", 22, Color.WHITE, 6)
 	menu_box.add_child(subtitle)
 
 	var spacer := Control.new()
 	spacer.custom_minimum_size.y = 24
 	menu_box.add_child(spacer)
 
-	var start := UIStyle.button("Commencer")
+	var start := UIStyle.button("Start")
 	start.pressed.connect(func(): get_tree().change_scene_to_file(GAME_SCENE))
 	menu_box.add_child(start)
 
-	var settings := UIStyle.button("Paramètres")
+	var settings := UIStyle.button("Settings")
 	settings.pressed.connect(_open_settings)
 	menu_box.add_child(settings)
 
-	var quit := UIStyle.button("Quitter")
+	var quit := UIStyle.button("Quit")
 	quit.pressed.connect(func(): get_tree().quit())
 	menu_box.add_child(quit)
 
 	info_label = UIStyle.label("", 18, Color(1, 1, 1, 0.85), 5)
 	menu_box.add_child(info_label)
 	_refresh_info()
-	# Mis à jour si on efface la sauvegarde dans les paramètres.
+	# Updated if the save is erased in the settings.
 	GameState.money_changed.connect(func(_m): _refresh_info())
 
 
 func _refresh_info() -> void:
-	info_label.text = "Or : %d   |   Cubes livrés : %d" % [GameState.money, GameState.deliveries]
+	info_label.text = "Gold: %d   |   Cubes delivered: %d" % [GameState.money, GameState.deliveries]
 	info_label.visible = GameState.deliveries > 0 or GameState.money > 0
 
 
@@ -172,13 +172,13 @@ func _process(delta: float) -> void:
 	cube.rotation.x = sin(_time * 0.5) * 0.35
 	cube.position.y = sin(_time * 1.2) * 0.15
 
-	# Le cube se mélange tout seul...
+	# The cube scrambles itself...
 	_move_timer -= delta
 	if _move_timer <= 0.0:
 		_move_timer = 0.9
 		cube.corrupt(1)
 
-	# ... et parfois, la lumière vacille.
+	# ... and sometimes, the light flickers.
 	_next_flicker -= delta
 	if _next_flicker <= 0.0:
 		_next_flicker = randf_range(7.0, 15.0)

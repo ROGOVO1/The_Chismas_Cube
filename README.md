@@ -2,132 +2,158 @@
 work in a factory where you solve rubiks cube
 
 
-Un jeu Godot 4 où tu es un lutin de l'atelier du Père Noël. Ton travail : résoudre des
-Rubik's cubes et les envoyer au Père Noël. Plus le cube est grand, plus tu gagnes d'or...
-mais l'atelier devient de plus en plus inquiétant.
+A Godot 4 game where you are an elf in Santa's warehouse. Your job: order Rubik's cubes,
+solve them and send them to Santa. The bigger the cube, the more gold you earn... but the
+warehouse gets darker and stranger with every delivery.
 
-## Jouer
+## Playing
 
-1. Installe [Godot 4.7](https://godotengine.org/download) (ou plus récent).
-2. Dans Godot : **Importer** puis choisis le fichier `project.godot`.
-3. Appuie sur **F5** : le menu d'accueil s'ouvre (**Commencer**, **Paramètres**, **Quitter**).
-4. **Commencer** lance la cinématique d'introduction (**Entrée** pour la passer), puis le jeu.
+1. Install [Godot 4.7](https://godotengine.org/download) (or newer).
+2. In Godot: **Import**, then pick the `project.godot` file.
+3. Press **F5**: the main menu opens (**Start**, **Settings**, **Quit**).
+4. **Start** plays the intro cutscene (**Enter** skips it), then the game.
 
-## L'arrivée à l'usine
+## Arriving at the warehouse
 
-La toute première fois, tu arrives **en voiture** : un renne conduit, toi tu es à la place
-du passager (la souris permet de regarder autour de toi, **Entrée** pour passer). La voiture
-traverse la forêt et s'arrête devant le **portail** de l'usine. Appuie sur **E** pour
-**sortir de la voiture**... et regarde le renne repartir comme dans un dessin animé
-(klaxon, roues qui patinent, boing ! et zoum vers le ciel).
+The very first time, you arrive **by car**: a reindeer drives, you sit in the passenger
+seat (the mouse looks around, **Enter** skips the ride). The car crosses the forest and
+stops in front of the warehouse **gate**. Press **E** to **get out of the car**... and watch
+the reindeer drive off like in a cartoon (a honk, spinning wheels, boing! and zoom into the
+sky).
 
-Le portail est fermé par un **code à 4 chiffres** (différent à chaque partie). Le renne
-te donne un indice... **Regarde** le tapis « BIENVENUE » devant le portail (« E : pousser
-le tapis » ne s'affiche que quand tu vises le tapis) et appuie sur **E** pour le pousser.
-Ensuite, vise le boîtier du pilier de droite et appuie sur **E** pour taper le code
-(à la souris ou avec les chiffres du clavier, **Entrée** pour valider).
+The gate is locked with a **4-digit code** (a new one every game). The reindeer gives you a
+hint... **Look** at the "WELCOME" mat in front of the gate ("E: push the mat" only shows
+when you aim at the mat) and press **E** to push it. Then aim at the box on the right
+pillar and press **E** to type the code (with the mouse or the number keys, **Enter** to
+confirm).
 
-Une fois le portail ouvert, c'est enregistré : les parties suivantes commencent dans
-l'atelier. « Effacer la sauvegarde » fait revivre l'arrivée.
+Once the gate is open, it is saved: the next games start inside the warehouse. "Erase save"
+plays the arrival again.
 
-Dans **Paramètres** : volume, musique, luminosité, sensibilité de la souris, plein écran et
-effacement de la sauvegarde.
+In **Settings**: volume, music, brightness, mouse sensitivity, fullscreen, and erasing the
+save.
 
-Le plein écran (**F11**) ne marche pas quand le jeu s'affiche dans l'onglet « Jeu » de
-l'éditeur : c'est une limite de Godot. Pour l'essayer, désactive l'option « Intégrer le jeu »
-(*Embed Game*) de cet onglet, ou exporte le jeu.
+Fullscreen (**F11**) does not work while the game runs in the editor's "Game" tab: that is a
+Godot limitation. To try it, turn off the tab's *Embed Game* option, or export the game.
 
-## Contrôles
+## The warehouse
 
-**En te promenant** (vue à la première personne) :
+A huge, dark steel shed, lit by a few hanging lamps (some flicker, some are dead).
 
-| Action | Contrôle |
+1. **Order** a cube at the **order terminal** (the old green computer next to the station):
+   pick a size, with the mouse or the keys **2** to **5**. A size that is still locked is
+   unlocked with gold and ordered in one go.
+2. The cube comes in on the **incoming conveyor belt**, through the rubber strips of the
+   hatch in the back wall, and the **station** lifts it up. Its light ring tells you what
+   is going on: red = empty, blinking amber = busy, green = ready.
+3. Look at the cube and press **E** to **solve** it.
+4. Once it is solved, **Send to Santa**: the cube goes down onto the **outgoing belt** and
+   leaves through the "TO SANTA" hatch in the left wall. A red beacon flashes, the counter
+   above the back hatch goes up... and Santa answers with a letter. Stranger every time.
+
+Ordering a new cube while one is still waiting on the station throws that one into the
+**scrap bin**.
+
+## Controls
+
+**Walking around** (first person):
+
+| Action | Control |
 |---|---|
-| Marcher | W A S D (disposition QWERTY) ou les flèches |
-| Regarder autour | Souris |
-| Courir | Maj |
-| Sauter | Espace |
-| Utiliser ce que tu vises (résoudre le cube, pousser le tapis, taper le code) | E |
-| Sortir de la voiture (à l'arrivée) | E |
-| Pause (reprendre, paramètres, menu) | Échap |
-| Plein écran | F11 |
+| Walk | W A S D (QWERTY layout) or the arrow keys |
+| Look around | Mouse |
+| Run | Shift |
+| Jump | Space |
+| Use what you aim at (terminal, cube, mat, code keypad) | E |
+| Get out of the car (on arrival) | E |
+| Pause (resume, settings, menu) | Esc |
+| Fullscreen | F11 |
 
-**Au poste de résolution** :
+**At the order terminal**:
 
-| Action | Contrôle |
+| Action | Control |
 |---|---|
-| Tourner une tranche | Clic gauche sur le cube + glisser |
-| Tourner autour du cube | Clic droit + glisser (ou glisser à côté du cube) |
-| Zoom | Molette |
-| Annuler | Ctrl+Z |
-| Quitter le poste | E |
-| Résoudre (debug) | `` ` `` (touche en haut à gauche, sous Échap) |
+| Order a cube | Click a button, or keys 2 to 5 |
+| Close the terminal | Esc or E |
+
+**At the station**:
+
+| Action | Control |
+|---|---|
+| Turn a slice | Left click on the cube + drag |
+| Orbit the cube | Right click + drag (or drag beside the cube) |
+| Zoom | Mouse wheel |
+| Undo | Ctrl+Z |
+| Leave the station | E |
+| Solve (debug) | `` ` `` (top-left key, under Esc) |
 
 ## Cubes
 
-| Cube | Récompense | Prix pour débloquer |
+| Cube | Reward | Price to unlock |
 |---|---|---|
-| 2x2 | 10 or | gratuit |
-| 3x3 | 50 or | 30 or |
-| 4x4 | 200 or | 150 or |
-| 5x5 | 1000 or | 600 or |
+| 2x2 | 10 gold | free |
+| 3x3 | 50 gold | 30 gold |
+| 4x4 | 200 gold | 150 gold |
+| 5x5 | 1000 gold | 600 gold |
 
-Un cube résolu part par la **cheminée** vers le Père Noël, qui répond par une lettre...
-de plus en plus étrange.
+## The world
 
-## Le monde
+- **The warehouse**: corrugated steel walls, a roll-up door stuck half open, steel
+  columns and girders, pallet racks full of boxes, a forklift, the two conveyor belts and
+  the station, the order terminal, a scrap bin, oil drums and a fire burning in one of
+  them, hanging chains, lockers (number 41 is open...), the "employee of the month" poster,
+  a clock stopped at one minute to midnight, a dead Christmas tree, a string of Christmas
+  lights, something big under a tarp, and "SANTA IS WATCHING" painted on the back wall.
+- **Outside**: it snows! A forest of snowy pine trees, snowmen, a sleigh, lamp posts,
+  Santa's mailbox, a frozen pond (with a hole in the ice), and footprints leaving the
+  road... up to an abandoned elf hat.
+- **The road**: snowbanks, red and white snow poles, a "SANTA'S WAREHOUSE" sign and a
+  "beware of reindeer" sign.
+- **The yard**: a wooden fence with Christmas lights, a wrought-iron gate with a code
+  keypad, a security camera that follows you with its eye, and the guard's hut (someone is
+  at the window... when you look from far away).
 
-- **L'atelier** : une cabane en bois avec fenêtres, toit enneigé, cheminée avec du feu,
-  sapin décoré, établis, étagères pleines de cadeaux, guirlande lumineuse, une horloge
-  arrêtée à minuit moins une et l'affiche de « l'employé du mois »...
-- **Dehors** : il neige ! Forêt de sapins enneigés, bonshommes de neige, traîneau,
-  lampadaires, boîte aux lettres du Père Noël, un étang gelé (avec un trou dans la glace),
-  et des traces de pas qui partent de la route... jusqu'à un bonnet de lutin abandonné.
-- **La route** : talus de neige, jalons rouges et blancs, panneaux « USINE DU PÈRE NOËL »
-  et « attention rennes ».
-- **La cour** : une clôture en bois avec une guirlande lumineuse, un portail en fer forgé
-  avec un clavier à code, une caméra de surveillance qui te suit des yeux, et la cabane
-  du gardien (il y a quelqu'un à la fenêtre... quand on la regarde de loin).
+## Sounds
 
-## Sons
-
-Tous les sons sont fabriqués par synthèse, sans fichier téléchargé, par
-`tools/generate_sounds.py` (il faut Python 3 et numpy). Pour les refaire ou les modifier :
+Every sound is made by synthesis, with no downloaded file, by `tools/generate_sounds.py`
+(it needs Python 3 and numpy). To make them again or change them:
 
 ```
 python3 tools/generate_sounds.py
 ```
 
-Musique de boîte à musique (« Jingle Bells », domaine public), pas sur le bois et dans la
-neige, feu de cheminée, vent dehors, clic du cube, carillon de victoire, grelots de l'envoi,
-machine à écrire et grondements de la cinématique, moteur de la voiture, portière,
-grincement du portail, bips du clavier à code, tapis qui glisse, et le départ du renne
-(klaxon, boing, zoum et petite étoile qui scintille).
+Music box music ("Jingle Bells", public domain), footsteps on concrete and in the snow, a
+fire, the wind outside, the hum of the warehouse, conveyor belts, rubber strips flapping,
+the terminal's beeps and printer, a cube crashing into the scrap bin, a buzzing lamp, the
+cube's clicks, a victory chime, sleigh bells, the cutscene's typewriter and rumbles, the
+car's engine, its door, the creaking gate, the keypad's beeps, the sliding mat, and the
+reindeer's departure (honk, boing, zoom and a little twinkling star).
 
 ## Structure
 
 ```
 project.godot
-scenes/menu.tscn        Menu d'accueil (scène de départ)
-scenes/intro.tscn       Cinématique d'introduction
-scenes/main.tscn        Le jeu
-scripts/menu.gd         Menu d'accueil : cube qui flotte, neige, boutons
-scripts/intro.gd        La cinématique (dessinée en code)
-scripts/sound.gd        Les sons et la musique (autoload)
-scripts/main.gd         Le jeu : modes marche / résolution, interface, menu pause
-scripts/arrival.gd      L'arrivée en voiture (conduite par un renne) et son départ
-scripts/gate.gd         La clôture, le portail, le clavier à code, le tapis, la cabane
-scripts/keypad_ui.gd    Le clavier à code (à l'écran)
-scripts/player.gd       Le lutin (déplacement à la première personne)
-scripts/workshop.gd     L'atelier (murs, fenêtres, toit, meubles...)
-scripts/outside.gd      L'extérieur (neige, forêt, décors)
-scripts/props.gd        Les modèles 3D (cadeaux, sapins, voiture, renne...)
-scripts/settings.gd     Paramètres du joueur (autoload)
-scripts/settings_panel.gd  Panneau « Paramètres » (menu et pause)
-scripts/ui_style.gd     Style commun des boutons et panneaux
-scripts/rubik_cube.gd   Cube N x N (construction, rotations, détection « résolu »)
-scripts/game_state.gd   Argent, déblocages, sauvegarde (autoload)
-sounds/                 Les sons (.wav)
-tools/generate_sounds.py  Fabrique les sons
-tests/test_cube.gd      Tests : godot --headless --path . -s tests/test_cube.gd
+scenes/menu.tscn        Main menu (the starting scene)
+scenes/intro.tscn       Intro cutscene
+scenes/main.tscn        The game
+scripts/menu.gd         Main menu: floating cube, snow, buttons
+scripts/intro.gd        The cutscene (drawn in code)
+scripts/sound.gd        Sounds and music (autoload)
+scripts/main.gd         The game: walk / solve modes, ordering and delivering cubes, UI, pause menu
+scripts/arrival.gd      The arrival by car (driven by a reindeer) and its departure
+scripts/gate.gd         The fence, the gate, the code keypad, the mat, the guard's hut
+scripts/keypad_ui.gd    The code keypad (on screen)
+scripts/terminal_ui.gd  The order terminal's screen
+scripts/player.gd       The elf (first-person movement)
+scripts/warehouse.gd    The warehouse (walls, belts, station, lamps, furniture...)
+scripts/outside.gd      The outside (snow, forest, scenery)
+scripts/props.gd        The 3D models (racks, forklift, terminal, trees, car, reindeer...)
+scripts/settings.gd     The player's settings (autoload)
+scripts/settings_panel.gd  The "Settings" panel (menu and pause)
+scripts/ui_style.gd     Shared style for buttons and panels
+scripts/rubik_cube.gd   N x N cube (building, turning, "solved" detection)
+scripts/game_state.gd   Money, unlocks, save (autoload)
+sounds/                 The sounds (.wav)
+tools/generate_sounds.py  Makes the sounds
+tests/test_cube.gd      Tests: godot --headless --path . -s tests/test_cube.gd
 ```

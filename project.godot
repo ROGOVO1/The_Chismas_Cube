@@ -4,7 +4,7 @@ config_version=5
 [application]
 
 config/name="The_Chrismas_Cube"
-config/description="Résous des Rubik's cubes pour le Père Noël... si tu oses."
+config/description="Solve Rubik's cubes for Santa... if you dare."
 run/main_scene="res://scenes/menu.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
 

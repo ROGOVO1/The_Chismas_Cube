@@ -1,7 +1,7 @@
 class_name Player
 extends CharacterBody3D
-## Le lutin, en vue à la première personne : marcher, courir, sauter, regarder autour.
-## Disposition QWERTY : W A S D pour marcher (ou les flèches).
+## The elf, in first person: walk, run, jump, look around.
+## QWERTY layout: W A S D to walk (or the arrow keys).
 
 const WALK_SPEED := 3.5
 const SPRINT_SPEED := 6.5
@@ -9,7 +9,7 @@ const JUMP_VELOCITY := 4.2
 const ACCELERATION := 10.0
 const EYE_HEIGHT := 1.55
 
-## Quand c'est faux, le joueur ne bouge plus (menu pause, résolution du cube...).
+## When false, the player cannot move (pause menu, solving the cube...).
 var controls_enabled := true
 var head: Node3D
 var camera: Camera3D
@@ -48,7 +48,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseMotion:
 		var motion := event as InputEventMouseMotion
-		# screen_relative : la souris va à la même vitesse en fenêtre et en plein écran
+		# screen_relative: the mouse moves at the same speed windowed and fullscreen
 		var sens := 0.0025 * Settings.mouse_sensitivity
 		rotate_y(-motion.screen_relative.x * sens)
 		_pitch = clampf(_pitch - motion.screen_relative.y * sens, deg_to_rad(-85), deg_to_rad(85))
@@ -74,14 +74,14 @@ func _physics_process(delta: float) -> void:
 	velocity.z = lerpf(velocity.z, direction.z * speed, weight)
 	move_and_slide()
 
-	# Petit balancement de la tête quand on marche
+	# The head bobs a little while walking
 	var ground_speed := Vector2(velocity.x, velocity.z).length()
 	if is_on_floor() and ground_speed > 0.3:
 		_bob += delta * ground_speed * 2.4
 	var amount := clampf(ground_speed / WALK_SPEED, 0.0, 1.5) if is_on_floor() else 0.0
 	camera.position = Vector3(cos(_bob * 0.5) * 0.025, absf(sin(_bob)) * 0.045, 0) * amount
 
-	# Bruits de pas : bois dans l'atelier, neige dehors
+	# Footsteps: concrete in the warehouse, snow outside
 	if is_on_floor():
 		_step_distance += ground_speed * delta
 		var stride := 2.0 if ground_speed > WALK_SPEED + 0.5 else 1.6
@@ -92,21 +92,21 @@ func _physics_process(delta: float) -> void:
 
 
 func is_inside() -> bool:
-	return absf(position.x) < Workshop.WIDTH / 2.0 and absf(position.z) < Workshop.DEPTH / 2.0
+	return Warehouse.contains(position)
 
 
 func _footstep(volume_db: float) -> void:
-	Sound.play_random("step_wood" if is_inside() else "step_snow", 3, volume_db)
+	Sound.play_random("step_concrete" if is_inside() else "step_snow", 3, volume_db)
 
 
-## Nom de la touche à afficher (disposition QWERTY).
+## The name of a key, to show it (QWERTY layout).
 static func key_label(key: Key) -> String:
 	return OS.get_keycode_string(key)
 
 
-## Crée les actions de déplacement si elles n'existent pas encore.
-## Chaque touche marche par sa lettre (W, A, S, D) ET par sa place sur un clavier
-## QWERTY : WASD fonctionne quel que soit le réglage du clavier de l'ordinateur.
+## Creates the movement actions if they do not exist yet.
+## Each key works by its letter (W, A, S, D) AND by its place on a QWERTY keyboard:
+## WASD works whatever the computer's keyboard layout is.
 static func ensure_input_actions() -> void:
 	var actions := {
 		"move_forward": [KEY_W, KEY_UP],
@@ -130,10 +130,10 @@ static func ensure_input_actions() -> void:
 			InputMap.action_add_event(action, by_letter)
 
 
-# --- Ce que le lutin vise --------------------------------------------------------
+# --- What the elf is looking at -------------------------------------------------
 
-## Le regard du lutin passe-t-il à moins de radius de ce point (à moins de max_dist) ?
-## Sert à n'afficher « E : ... » que quand on regarde vraiment l'objet.
+## Does the elf's gaze pass within `radius` of this point (no further than max_dist)?
+## Used to show "E: ..." only when the player really looks at the object.
 func aims_at_point(point: Vector3, radius: float, max_dist: float) -> bool:
 	var eye := camera.global_position
 	var forward := -camera.global_transform.basis.z
@@ -144,14 +144,14 @@ func aims_at_point(point: Vector3, radius: float, max_dist: float) -> bool:
 	return (to_point - forward * along).length() < radius
 
 
-## Le regard du lutin tombe-t-il sur ce rectangle posé à plat (un tapis) ?
-## center = milieu du dessus, half = demi-largeur (x) et demi-profondeur (z),
-## rot_y_deg = rotation du rectangle, max_dist = distance maximale des yeux.
+## Does the elf's gaze land on this flat rectangle (a mat)?
+## center = middle of its top, half = half width (x) and half depth (z),
+## rot_y_deg = rotation of the rectangle, max_dist = maximum distance from the eyes.
 func aims_at_ground_rect(center: Vector3, half: Vector2, rot_y_deg: float, max_dist: float) -> bool:
 	var eye := camera.global_position
 	var forward := -camera.global_transform.basis.z
 	if forward.y > -0.05:
-		return false  # il faut regarder vers le bas
+		return false  # the elf must look down
 	var t := (center.y - eye.y) / forward.y
 	if t <= 0.0 or t > max_dist:
 		return false

@@ -1,7 +1,7 @@
 class_name KeypadUI
 extends CenterContainer
-## Le clavier à code du portail. On tape à la souris ou avec les chiffres du clavier
-## (Retour arrière pour effacer, Entrée pour valider). Échap ou E pour fermer.
+## The gate's code keypad. Type with the mouse or with the keyboard's number keys
+## (Backspace to erase, Enter to confirm). Esc or E to close.
 
 signal submitted(code: String)
 
@@ -11,7 +11,7 @@ const SCREEN_RED := Color(1.0, 0.25, 0.2)
 
 var _entry := ""
 var _display: Label
-var _locked := false  ## pendant « CODE FAUX » ou « OUVERT »
+var _locked := false  ## while "WRONG CODE" or "OPEN" is shown
 
 
 func _ready() -> void:
@@ -22,11 +22,11 @@ func _ready() -> void:
 	vbox.add_theme_constant_override("separation", 12)
 	panel.add_child(vbox)
 
-	var title := UIStyle.label("Code du portail", 30, UIStyle.GOLD, 8)
+	var title := UIStyle.label("Gate code", 30, UIStyle.GOLD, 8)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(title)
 
-	# Le petit écran
+	# The little screen
 	var screen := PanelContainer.new()
 	screen.add_theme_stylebox_override("panel", UIStyle.box(Color(0.02, 0.05, 0.03), Color(0.3, 0.3, 0.3), 2, 6))
 	vbox.add_child(screen)
@@ -45,13 +45,13 @@ func _ready() -> void:
 		b.pressed.connect(_press.bind(k))
 		grid.add_child(b)
 
-	var hint := UIStyle.label("Chiffres du clavier   |   Entrée : valider   |   Échap : fermer", 14, Color(1, 1, 1, 0.7), 4)
+	var hint := UIStyle.label("Number keys   |   Enter: confirm   |   Esc: close", 14, Color(1, 1, 1, 0.7), 4)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(hint)
 	_refresh()
 
 
-## Remet le clavier à zéro quand on l'ouvre.
+## Clears the keypad when it opens.
 func open() -> void:
 	_entry = ""
 	_locked = false
@@ -82,7 +82,7 @@ func _press(k: String) -> void:
 func show_error() -> void:
 	_locked = true
 	Sound.play("error", -4.0)
-	_display.text = "CODE FAUX"
+	_display.text = "WRONG CODE"
 	_display.add_theme_color_override("font_color", SCREEN_RED)
 	await get_tree().create_timer(0.9).timeout
 	_locked = false
@@ -93,7 +93,7 @@ func show_error() -> void:
 func show_success() -> void:
 	_locked = true
 	Sound.play("unlock")
-	_display.text = "OUVERT"
+	_display.text = "OPEN"
 	_display.add_theme_color_override("font_color", SCREEN_GREEN)
 
 
@@ -111,7 +111,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if key == null or not key.pressed or key.echo:
 		return
-	var digit := _digit_of(key)
+	var digit := digit_of(key)
 	if digit >= 0:
 		_press(str(digit))
 	elif key.keycode == KEY_BACKSPACE:
@@ -122,12 +122,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif key.keycode == KEY_ENTER or key.keycode == KEY_KP_ENTER:
 		_press("OK")
 	else:
-		return  # Échap et E sont gérés par le jeu (fermer le clavier)
+		return  # Esc and E are handled by the game (they close the keypad)
 	get_viewport().set_input_as_handled()
 
 
-## Le chiffre d'une touche (rangée du haut ou pavé numérique), ou -1.
-static func _digit_of(key: InputEventKey) -> int:
+## The digit of a key (top row or numeric keypad), or -1.
+static func digit_of(key: InputEventKey) -> int:
 	for k: int in [key.keycode, key.physical_keycode]:
 		if k >= KEY_0 and k <= KEY_9:
 			return k - KEY_0

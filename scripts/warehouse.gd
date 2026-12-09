@@ -1,0 +1,841 @@
+class_name Warehouse
+extends Node3D
+## Santa's warehouse: a huge, dark steel shed. Cubes ordered at the terminal come in
+## on a conveyor belt through a hatch in the back wall, wait on the station to be
+## solved, then ride another belt out through the "TO SANTA" hatch in the left wall.
+## Around them: pallet racks, a forklift, barrels, a fire in a drum, hanging chains,
+## flickering lamps, a dead Christmas tree... and a counter that never stops.
+##
+## Frame: the floor is at y = 0, the warehouse goes from x = -10 to 10 and from
+## z = -11 to 11. The roll-up door is in the middle of the front wall (z = +11).
+
+enum StationState { EMPTY, BUSY, READY }
+
+const WIDTH := 20.0     ## x
+const DEPTH := 22.0     ## z
+const HEIGHT := 7.0     ## height of the walls (the roof rests on them)
+const WALL := 0.3       ## wall thickness
+const FLOOR := 0.02     ## top of the concrete floor
+const WALL_COLOR := Color(0.2, 0.23, 0.26)
+const DOOR_WIDTH := 3.6
+const DOOR_HEIGHT := 4.0
+const SHUTTER_BOTTOM := 3.1  ## the roll-up door is stuck half open
+const HATCH_WIDTH := 1.9
+const HATCH_HEIGHT := 2.8
+const ANNEX_HEIGHT := 3.0    ## the small sheds behind the hatches
+const FRAME := 0.1           ## width of the steel frames around the openings
+const BAND_HEIGHT := 1.2     ## concrete band along the bottom of the walls, inside
+const LAMP_Y := 5.2
+
+const BELT_TOP := 1.0
+const BELT_SPEED := 2.0  ## m/s
+const IN_BELT := 0
+const OUT_BELT := 1
+## The station: the cube waits above its top.
+const STATION_TOP := Vector3(0, BELT_TOP, -1.0)
+## Ordered cubes start here, hidden in the shed behind the back wall.
+const IN_START := Vector3(0, BELT_TOP, -12.5)
+## Where the hatches are (the middle of the wall): cubes come in through the back
+## wall and leave through the left wall.
+const IN_HATCH_Z := -11.0
+const OUT_HATCH_X := -10.0
+const SCRAP_BIN := Vector3(1.7, FLOOR, -0.4)
+const TERMINAL_POS := Vector3(3.4, FLOOR, 1.0)
+## The middle of the terminal's screen (what the elf has to look at)
+const TERMINAL_SCREEN := Vector3(3.4, 1.29, 1.14)
+const BURN_BARREL := Vector3(-5.5, FLOOR, 6.5)
+## The solve camera never goes higher than this (the lamps hang above).
+const CAMERA_CEILING := 4.4
+
+## The other lamps: [x, z, kind]. kind: 0 = steady, 1 = flickering, 2 = dead.
+const LAMPS := [
+	[0.0, 7.0, 0], [6.5, 6.5, 0], [-6.5, 1.5, 0], [7.0, -2.0, 1], [7.0, -8.0, 0],
+	[-6.5, -6.5, 1], [-6.5, 6.0, 2], [2.5, -7.0, 2],
+]
+const LAMP_WARM := Color(1.0, 0.86, 0.66)
+const LAMP_RED := Color(1.0, 0.22, 0.15)
+
+var _rng := RandomNumberGenerator.new()
+var _lamps: Array[Dictionary] = []
+var _garland: Array[StandardMaterial3D] = []
+var _garland_colors: Array[Color] = []
+var _belts: Array[Dictionary] = []
+var _strips: Array = [[], []]  ## the rubber strips of each hatch (pivots)
+var _hatch_sounds: Array[AudioStreamPlayer3D] = []
+var _station_ring: StandardMaterial3D
+var _station_state := StationState.EMPTY
+var _beacon: StandardMaterial3D
+var _beacon_light: OmniLight3D
+var _flash := 0.0
+var _exit_sign: StandardMaterial3D
+var _screen: Label3D
+var _screen_glass: StandardMaterial3D
+var _screen_text := ""
+var _screen_glitch := 0.0
+var _next_glitch := 8.0
+var _counter: Label3D
+var _shown_deliveries := -1
+var _fire_light: OmniLight3D
+var _flames: Array = []
+var _chains: Array[Node3D] = []
+var _time := 0.0
+
+
+func _ready() -> void:
+	_rng.seed = 1124
+	_build_floor()
+	_build_walls()
+	_build_roof()
+	_build_frame()
+	_build_lamps()
+	_build_garland()
+	_build_belts()
+	_build_station()
+	_build_storage()
+	_build_corner()
+	_build_signs()
+	_build_exterior()
+	_build_darkness()
+	set_station_state(StationState.EMPTY)
+	Sound.make_3d("fire", self, BURN_BARREL + Vector3(0, 0.9, 0), -4.0, 1.5, 12.0)
+
+
+## Is this point inside the warehouse walls?
+static func contains(p: Vector3) -> bool:
+	return absf(p.x) < WIDTH / 2.0 and absf(p.z) < DEPTH / 2.0
+
+
+## The boxes where falling snow must stop: the warehouse up to the snow on its roof,
+## and the two sheds behind the hatches.
+static func snow_shelters() -> Array[AABB]:
+	var top := HEIGHT + 0.45
+	var shed := ANNEX_HEIGHT + 0.25
+	var outer_x := WIDTH / 2.0 + WALL / 2.0
+	var outer_z := DEPTH / 2.0 + WALL / 2.0
+	var boxes: Array[AABB] = [
+		AABB(Vector3(-WIDTH / 2.0 - 0.3, 0, -DEPTH / 2.0 - 0.3), Vector3(WIDTH + 0.6, top, DEPTH + 0.6)),
+		AABB(Vector3(-1.3, 0, -outer_z - 2.3), Vector3(2.6, shed, 2.3)),
+		AABB(Vector3(-outer_x - 2.3, 0, STATION_TOP.z - 1.3), Vector3(2.3, shed, 2.6)),
+	]
+	return boxes
+
+
+# --- What the game can ask the warehouse to do -------------------------------------
+
+## Starts or stops a conveyor belt (IN_BELT or OUT_BELT).
+func set_belt(belt: int, on: bool) -> void:
+	var b: Dictionary = _belts[belt]
+	b["running"] = on
+	var s: AudioStreamPlayer3D = b["sound"]
+	if on and not s.playing:
+		s.play()
+	elif not on:
+		s.stop()
+
+
+## A cube goes through a hatch: its rubber strips swing out of the way, stay up for
+## `hold` seconds, then fall back and wobble.
+func swing_strips(belt: int, hold: float) -> void:
+	_hatch_sounds[belt].play()
+	# Seen from the wall, the inside is toward local -Z: a positive angle pushes the
+	# strips inward (a cube coming in), a negative one outward (a cube leaving).
+	var dir := 1.0 if belt == IN_BELT else -1.0
+	for p: Node3D in _strips[belt]:
+		var t := create_tween()
+		t.tween_property(p, "rotation:x", deg_to_rad(_rng.randf_range(74.0, 84.0)) * dir, 0.18) \
+			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		t.tween_interval(hold)
+		t.tween_property(p, "rotation:x", 0.0, 1.4).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+
+
+## The red beacon above the "TO SANTA" hatch flashes: a cube has been delivered.
+func flash_delivery() -> void:
+	_flash = 1.8
+
+
+## The light ring of the station: red = empty, amber = a cube is moving, green = ready.
+func set_station_state(state: StationState) -> void:
+	_station_state = state
+
+
+# --- Floor ---------------------------------------------------------------------------
+
+func _build_floor() -> void:
+	var concrete := Props.mat(Color(0.26, 0.26, 0.27), 0.9)
+	Props.box(self, Vector3(WIDTH + WALL - 0.02, 0.02, DEPTH + WALL - 0.02), Vector3(0, 0.01, 0), concrete)
+	# Expansion joints every 4 m (the ones along z are a little higher, so the
+	# crossings never flicker)
+	var joint := Props.mat(Color(0.13, 0.13, 0.14), 1.0)
+	for i in range(-2, 3):
+		var c := i * 4.0
+		Props.box(self, Vector3(WIDTH - 0.02, 0.002, 0.03), Vector3(0, 0.021, c), joint)
+		Props.box(self, Vector3(0.03, 0.004, DEPTH - 0.02), Vector3(c, 0.021, 0), joint)
+	# Oil stains, away from the joints
+	var oil := Props.mat(Color(0.09, 0.08, 0.07), 0.25)
+	for s in [[Vector2(-2.0, 6.0), 0.5], [Vector2(6.0, 6.0), 0.7], [Vector2(2.2, -6.0), 0.45],
+			[Vector2(-6.0, 2.0), 0.6]]:
+		var p: Vector2 = s[0]
+		var r: float = s[1]
+		var stain := Props.cylinder(self, r, r, 0.002, Vector3(p.x, 0.021, p.y), oil, Vector3.ZERO, 20)
+		stain.scale = Vector3(1.0, 1.0, 0.7)
+	# Yellow safety paint (the highest of all the floor marks)
+	var paint := Props.mat(Props.SAFETY_YELLOW, 0.7)
+	Props.box(self, Vector3(0.1, 0.004, 8.8), Vector3(1.3, 0.022, -6.45), paint)    # along the incoming belt
+	Props.box(self, Vector3(8.9, 0.004, 0.1), Vector3(-5.35, 0.022, 0.15), paint)   # along the outgoing belt
+	var ring := Props.torus(self, 0.8, 0.9, Vector3(STATION_TOP.x, 0.022, STATION_TOP.z), paint)
+	ring.scale.y = 0.04
+	# A dashed walkway from the door to the station
+	var z := 10.4
+	while z > 1.4:
+		for x in [-1.5, 1.5]:
+			Props.box(self, Vector3(0.1, 0.004, 0.6), Vector3(x, 0.022, z - 0.3), paint)
+		z -= 1.0
+
+
+# --- Walls ------------------------------------------------------------------------
+
+func _build_walls() -> void:
+	var hx := WIDTH / 2.0
+	var hz := DEPTH / 2.0
+	var steel := Props.mat(Props.STEEL, 0.5, 0.6)
+	var yellow := Props.mat(Props.SAFETY_YELLOW, 0.6, 0.2)
+	# Each wall is built with its outside toward local +Z; u runs along local X.
+	# Front wall (z = +11): the roll-up door. Here u = x.
+	# The concrete bands of the front and back walls stop at the bands of the side walls.
+	var band_x := WIDTH / 2.0 - WALL / 2.0 - 0.04
+	var front := _wall(Vector3(0, 0, hz), WIDTH + WALL, 0.0,
+		{"u": 0.0, "width": DOOR_WIDTH, "top": DOOR_HEIGHT, "frame": steel}, [-2.9, 2.9], band_x)
+	_build_shutter(front)
+	# Back wall (z = -11): the hatch the cubes come in through. Here u = -x.
+	var back := _wall(Vector3(0, 0, -hz), WIDTH + WALL, 180.0,
+		{"u": 0.0, "width": HATCH_WIDTH, "top": HATCH_HEIGHT, "frame": yellow}, [-1.45, 1.45], band_x)
+	_strips[IN_BELT] = _strip_curtain(back, 0.0)
+	# Left wall (x = -10): the hatch "TO SANTA". Here u = z.
+	var left := _wall(Vector3(-hx, 0, 0), DEPTH - WALL, -90.0,
+		{"u": STATION_TOP.z, "width": HATCH_WIDTH, "top": HATCH_HEIGHT, "frame": yellow},
+		[STATION_TOP.z - 1.45, STATION_TOP.z + 1.45], hz)
+	_strips[OUT_BELT] = _strip_curtain(left, STATION_TOP.z)
+	# Right wall (x = +10): no opening. Here u = -z.
+	_wall(Vector3(hx, 0, 0), DEPTH - WALL, 90.0, {}, [], hz)
+
+
+## A wall with (at most) one opening that goes down to the floor.
+## rib_gap = [from, to]: no corrugation ribs outside between these two u.
+## band_limit: the concrete band inside stops at u = +/- band_limit.
+func _wall(pos: Vector3, length: float, rot_y: float, opening: Dictionary, rib_gap: Array,
+		band_limit: float) -> Node3D:
+	var g := Props.group(self, pos, rot_y)
+	var metal := Props.mat(WALL_COLOR, 0.6, 0.3)
+	if opening.is_empty():
+		_wall_piece(g, -length / 2.0, length / 2.0, 0.0, HEIGHT, metal, band_limit)
+	else:
+		# The sheet metal stops where the steel frame starts (their faces never overlap)
+		var u: float = opening["u"]
+		var w: float = opening["width"]
+		var top: float = opening["top"]
+		var left := u - w / 2.0 - FRAME
+		var right := u + w / 2.0 + FRAME
+		_wall_piece(g, -length / 2.0, left, 0.0, HEIGHT, metal, band_limit)
+		_wall_piece(g, left, right, top + FRAME, HEIGHT, metal, band_limit)
+		_wall_piece(g, right, length / 2.0, 0.0, HEIGHT, metal, band_limit)
+		_opening_frame(g, opening)
+	# Corrugated sheet metal outside: a rib every 0.8 m
+	var rib := Props.mat(WALL_COLOR.lightened(0.08), 0.55, 0.35)
+	var rib_u := -length / 2.0 + 0.4
+	while rib_u < length / 2.0 - 0.2:
+		if rib_gap.is_empty() or rib_u < rib_gap[0] or rib_u > rib_gap[1]:
+			Props.box(g, Vector3(0.05, HEIGHT, 0.04), Vector3(rib_u, HEIGHT / 2.0, WALL / 2.0 + 0.02), rib)
+		rib_u += 0.8
+	return g
+
+
+func _wall_piece(g: Node3D, u0: float, u1: float, y0: float, y1: float, material: Material,
+		band_limit: float) -> void:
+	if u1 - u0 < 0.01 or y1 - y0 < 0.01:
+		return
+	var size := Vector3(u1 - u0, y1 - y0, WALL)
+	var pos := Vector3((u0 + u1) / 2.0, (y0 + y1) / 2.0, 0)
+	Props.box(g, size, pos, material)
+	Props.solid_box(g, size, pos)
+	# A concrete band along the bottom, inside
+	var a := maxf(u0, -band_limit)
+	var b := minf(u1, band_limit)
+	if y0 == 0.0 and b - a > 0.01:
+		Props.box(g, Vector3(b - a, BAND_HEIGHT, 0.04), Vector3((a + b) / 2.0, BAND_HEIGHT / 2.0, -WALL / 2.0 - 0.02),
+			Props.mat(Color(0.32, 0.32, 0.33), 0.95))
+
+
+## A steel frame around an opening (in the gap left in the sheet metal), sticking out
+## a little on both sides of the wall.
+func _opening_frame(g: Node3D, o: Dictionary) -> void:
+	var u: float = o["u"]
+	var w: float = o["width"]
+	var top: float = o["top"]
+	var frame: Material = o["frame"]
+	var depth := WALL + 0.06
+	Props.box(g, Vector3(w + FRAME * 2.0, 0.1, depth), Vector3(u, top + 0.05, 0), frame)
+	for side in [-1, 1]:
+		Props.box(g, Vector3(FRAME, top, depth), Vector3(u + side * (w + FRAME) / 2.0, top / 2.0, 0), frame)
+
+
+## Rubber strips hanging in a hatch. Returns their pivots (at the top), to swing them.
+func _strip_curtain(g: Node3D, u: float) -> Array:
+	var rubber := Props.mat(Color(0.12, 0.13, 0.13), 0.5)
+	var length := HATCH_HEIGHT - (BELT_TOP + 0.1)  # they stop just above the belt
+	var n := 8
+	var strip_w := (HATCH_WIDTH - 0.02 * (n - 1)) / n
+	var pivots := []
+	for i in n:
+		var p := Props.group(g, Vector3(u - HATCH_WIDTH / 2.0 + strip_w / 2.0 + i * (strip_w + 0.02), HATCH_HEIGHT, 0))
+		Props.box(p, Vector3(strip_w, length, 0.012), Vector3(0, -length / 2.0, 0), rubber)
+		pivots.append(p)
+	# The bar they hang from
+	Props.box(g, Vector3(HATCH_WIDTH, 0.06, 0.06), Vector3(u, HATCH_HEIGHT - 0.03, 0), Props.mat(Props.STEEL, 0.5, 0.6))
+	return pivots
+
+
+## The roll-up door, stuck half open, and the drum it rolls onto (inside, above the door).
+func _build_shutter(g: Node3D) -> void:
+	var slats := Props.mat(Color(0.3, 0.32, 0.34), 0.5, 0.5)
+	var h := DOOR_HEIGHT - SHUTTER_BOTTOM
+	Props.box(g, Vector3(DOOR_WIDTH, h, 0.05), Vector3(0, SHUTTER_BOTTOM + h / 2.0, 0), slats)
+	var groove := Props.mat(Color(0.2, 0.21, 0.22), 0.6, 0.5)
+	var y := SHUTTER_BOTTOM + 0.15
+	while y < DOOR_HEIGHT - 0.05:
+		Props.box(g, Vector3(DOOR_WIDTH, 0.025, 0.06), Vector3(0, y, 0), groove)
+		y += 0.15
+	# The bottom bar sticks out below the slats (its underside is the lowest face)
+	Props.box(g, Vector3(DOOR_WIDTH, 0.06, 0.08), Vector3(0, SHUTTER_BOTTOM + 0.01, 0), Props.mat(Props.STEEL, 0.5, 0.6))
+	Props.box(g, Vector3(0.25, 0.04, 0.03), Vector3(0, SHUTTER_BOTTOM + 0.01, 0.055), Props.mat(Props.SAFETY_YELLOW, 0.5))
+	Props.box(g, Vector3(DOOR_WIDTH + 0.3, 0.5, 0.45), Vector3(0, DOOR_HEIGHT + 0.35, -WALL / 2.0 - 0.225),
+		Props.mat(Props.STEEL, 0.5, 0.6))
+
+
+# --- Roof and steel frame -----------------------------------------------------------
+
+func _build_roof() -> void:
+	Props.box(self, Vector3(WIDTH + 0.6, 0.3, DEPTH + 0.6), Vector3(0, HEIGHT + 0.15, 0),
+		Props.mat(Color(0.11, 0.11, 0.12), 0.9))
+	Props.box(self, Vector3(WIDTH + 0.5, 0.15, DEPTH + 0.5), Vector3(0, HEIGHT + 0.375, 0), Props.mat(Props.SNOW, 1.0))
+	# Icicles along the front edge
+	var ice := Props.mat(Color(0.8, 0.9, 1.0), 0.1, 0.1)
+	var x := -WIDTH / 2.0 + 0.2
+	while x < WIDTH / 2.0:
+		var h := _rng.randf_range(0.15, 0.55)
+		Props.cylinder(self, 0.035, 0.0, h, Vector3(x, HEIGHT - h / 2.0, DEPTH / 2.0 + 0.24), ice, Vector3.ZERO, 6)
+		x += _rng.randf_range(0.5, 1.4)
+
+
+func _build_frame() -> void:
+	var steel := Props.mat(Props.STEEL, 0.5, 0.6)
+	var inner_x := WIDTH / 2.0 - WALL / 2.0   # 9.85
+	var inner_z := DEPTH / 2.0 - WALL / 2.0   # 10.85
+	# Two girders along z, each held by two columns
+	for x in [-5.0, 5.0]:
+		Props.box(self, Vector3(0.3, 0.5, inner_z * 2.0), Vector3(x, HEIGHT - 0.5, 0), steel)
+		for z in [-5.5, 3.0]:
+			_column(Vector3(x, 0, z), HEIGHT - 0.75)
+	# Cross beams right under the roof, every 3.5 m
+	for i in 6:
+		Props.box(self, Vector3(inner_x * 2.0, 0.25, 0.2), Vector3(0, HEIGHT - 0.125, -8.75 + i * 3.5), steel)
+	# Pipes along the left wall and the back wall, held by straps
+	var pipe := Props.mat(Color(0.32, 0.2, 0.14), 0.6, 0.5)
+	var pipe2 := Props.mat(Color(0.25, 0.27, 0.24), 0.6, 0.5)
+	Props.cylinder(self, 0.1, 0.1, inner_z * 2.0, Vector3(-inner_x + 0.2, 6.0, 0), pipe, Vector3(90, 0, 0), 12)
+	Props.cylinder(self, 0.06, 0.06, inner_z * 2.0, Vector3(-inner_x + 0.12, 5.65, 0), pipe2, Vector3(90, 0, 0), 10)
+	Props.cylinder(self, 0.1, 0.1, inner_x * 2.0, Vector3(0, 5.3, -inner_z + 0.2), pipe, Vector3(0, 0, 90), 12)
+	for i in 7:
+		var z := -9.0 + i * 3.0
+		Props.box(self, Vector3(0.3, 0.03, 0.05), Vector3(-inner_x + 0.15, 5.885, z), steel)
+		Props.box(self, Vector3(0.18, 0.03, 0.05), Vector3(-inner_x + 0.09, 5.575, z), steel)
+	for i in 6:
+		Props.box(self, Vector3(0.05, 0.03, 0.3), Vector3(-7.5 + i * 3.0, 5.185, -inner_z + 0.15), steel)
+
+
+func _column(pos: Vector3, h: float) -> void:
+	Props.box(self, Vector3(0.3, h, 0.3), pos + Vector3(0, h / 2.0, 0), Props.mat(Props.STEEL, 0.5, 0.6))
+	Props.box(self, Vector3(0.5, 0.03, 0.5), pos + Vector3(0, FLOOR + 0.015, 0), Props.mat(Props.STEEL, 0.5, 0.6))
+	# A yellow guard with black stripes at the bottom (forklifts...)
+	Props.box(self, Vector3(0.36, 1.0, 0.36), pos + Vector3(0, 0.5, 0), Props.mat(Props.SAFETY_YELLOW, 0.7))
+	for y in [0.2, 0.5, 0.8]:
+		Props.box(self, Vector3(0.37, 0.1, 0.37), pos + Vector3(0, y, 0), Props.mat(Color(0.05, 0.05, 0.05), 0.8))
+	Props.solid_box(self, Vector3(0.36, h, 0.36), pos + Vector3(0, h / 2.0, 0))
+
+
+# --- Lights -----------------------------------------------------------------------
+
+func _build_lamps() -> void:
+	# Above the station: brighter, narrower, with shadows
+	var main := Props.industrial_lamp(self, Vector3(STATION_TOP.x, LAMP_Y, STATION_TOP.z), HEIGHT, true, true)
+	var spot: SpotLight3D = main["light"]
+	spot.spot_angle = 32.0
+	_add_lamp(main, 0, 7.0)
+	for l in LAMPS:
+		var x: float = l[0]
+		var z: float = l[1]
+		var kind: int = l[2]
+		var lamp := Props.industrial_lamp(self, Vector3(x, LAMP_Y, z), HEIGHT, kind != 2)
+		if kind != 2:
+			_add_lamp(lamp, kind, 4.0)
+
+
+func _add_lamp(lamp: Dictionary, kind: int, energy: float) -> void:
+	var light: SpotLight3D = lamp["light"]
+	light.light_energy = energy
+	var entry := {"light": light, "bulb": lamp["bulb"], "kind": kind, "energy": energy,
+		"glitch": 0.0, "next": _rng.randf_range(2.0, 8.0)}
+	# Flickering lamps buzz when they go out
+	if kind == 1:
+		var node: Node3D = lamp["node"]
+		entry["buzz"] = _sound_player("buzz", self, node.position, -6.0)
+	_lamps.append(entry)
+
+
+## A string of Christmas lights along the front wall. Some bulbs are dead.
+func _build_garland() -> void:
+	for c in [Color.RED, Color.GREEN, Color.GOLD, Color.DODGER_BLUE]:
+		_garland.append(Props.glow(c, 2.5, true))
+		_garland_colors.append(c)
+	var dead := Props.mat(Color(0.3, 0.3, 0.3), 0.4)
+	var socket := Props.mat(Color(0.05, 0.2, 0.08))
+	var wire := Props.mat(Color(0.04, 0.12, 0.05))
+	var z := DEPTH / 2.0 - WALL / 2.0 - 0.25
+	var inner_x := WIDTH / 2.0 - WALL / 2.0
+	var top := 5.3   # below the pipes of the left wall
+	var swags := 6
+	var count := 42
+	var prev := Vector3.ZERO
+	var k := 0
+	for i in count + 1:
+		var x := -9.5 + i * 19.0 / count
+		var t := fmod((x + 9.5) / (19.0 / swags), 1.0)
+		var p := Vector3(x, top - 0.45 * sin(t * PI), z)
+		if i > 0:
+			Props.limb(self, prev + Vector3(0, 0.07, 0), p + Vector3(0, 0.07, 0), 0.006, wire)
+		prev = p
+		Props.sphere(self, 0.025, p + Vector3(0, 0.06, 0), socket)
+		if _rng.randf() < 0.3:
+			Props.sphere(self, 0.05, p, dead)
+		else:
+			Props.sphere(self, 0.05, p, _garland[k % _garland.size()])
+			k += 1
+	# Tied to the side walls
+	for side in [-1, 1]:
+		Props.limb(self, Vector3(side * inner_x, top + 0.07, z), Vector3(side * 9.5, top + 0.07, z), 0.006, wire)
+
+
+## The inside of the warehouse gets its own, very dark ambient light (the sky does not
+## light it any more).
+func _build_darkness() -> void:
+	var probe := ReflectionProbe.new()
+	probe.size = Vector3(WIDTH - 0.4, HEIGHT, DEPTH - 0.4)
+	probe.position = Vector3(0, HEIGHT / 2.0, 0)
+	probe.interior = true
+	probe.box_projection = true
+	probe.blend_distance = 0.5
+	probe.ambient_mode = ReflectionProbe.AMBIENT_COLOR
+	probe.ambient_color = Color(0.05, 0.05, 0.07)
+	probe.ambient_color_energy = 1.0
+	add_child(probe)
+
+
+# --- Conveyor belts and station ---------------------------------------------------------
+
+func _build_belts() -> void:
+	# Incoming: from the shed behind the back wall to the station
+	_belts.append(_belt(Vector3(0, 0, -13.0), 0.0, 11.1, 1.6, IN_HATCH_Z + 13.0, 9.9))
+	# Outgoing: from the station to the shed behind the left wall
+	_belts.append(_belt(Vector3(-0.75, 0, STATION_TOP.z), -90.0, 11.35, 1.5, -0.75 - OUT_HATCH_X, 2.2))
+	_hatch_sounds.append(_sound_player("hatch", self, Vector3(0, 1.8, IN_HATCH_Z + 0.4), 0.0))
+	_hatch_sounds.append(_sound_player("hatch", self, Vector3(OUT_HATCH_X + 0.4, 1.8, STATION_TOP.z), 0.0))
+
+
+## A conveyor belt that starts at `start` and runs toward its local +Z.
+## wall_at: where it goes through a wall (no legs there); motor_at: where its motor is.
+func _belt(start: Vector3, rot_y: float, length: float, width: float, wall_at: float,
+		motor_at: float) -> Dictionary:
+	var g := Props.group(self, start, rot_y)
+	var rubber := Props.mat(Color(0.07, 0.07, 0.075), 0.7)
+	var steel := Props.mat(Props.STEEL, 0.5, 0.6)
+	var hw := width / 2.0
+	Props.box(g, Vector3(width, 0.06, length), Vector3(0, BELT_TOP - 0.03, length / 2.0), rubber)
+	Props.box(g, Vector3(width - 0.1, 0.04, length), Vector3(0, 0.45, length / 2.0), rubber)  # the return side
+	for side in [-1, 1]:
+		Props.box(g, Vector3(0.08, 0.22, length), Vector3(side * (hw + 0.04), BELT_TOP - 0.06, length / 2.0), steel)
+	# Legs every 2 m, never inside the wall
+	var z := length - 0.3
+	while z > 0.2:
+		if absf(z - wall_at) > 0.5:
+			for side in [-1, 1]:
+				Props.box(g, Vector3(0.08, BELT_TOP - 0.17, 0.08),
+					Vector3(side * (hw + 0.04), (BELT_TOP - 0.17) / 2.0, z), steel)
+		z -= 2.0
+	# Rollers at both ends (their top stays just under the belt)
+	for end in [0.0, length]:
+		Props.cylinder(g, 0.065, 0.065, width, Vector3(0, BELT_TOP - 0.07, end), steel, Vector3(0, 0, 90), 12)
+	# The motor, on the side
+	Props.box(g, Vector3(0.32, 0.3, 0.45), Vector3(hw + 0.24, 0.75, motor_at), Props.mat(Color(0.14, 0.28, 0.18), 0.5, 0.4))
+	Props.cylinder(g, 0.1, 0.1, 0.2, Vector3(hw + 0.24, 0.75, motor_at - 0.325), steel, Vector3(90, 0, 0), 12)
+	# Cleats on the belt: they move when it runs
+	var cleat_mat := Props.mat(Color(0.16, 0.16, 0.17), 0.6, 0.4)
+	var cleats: Array[Node3D] = []
+	var count := int(length / 0.55)
+	for i in count:
+		cleats.append(Props.box(g, Vector3(width - 0.04, 0.012, 0.05), Vector3(0, BELT_TOP + 0.006, i * length / count), cleat_mat))
+	Props.solid_box(g, Vector3(width + 0.16, BELT_TOP + 0.05, length), Vector3(0, (BELT_TOP + 0.05) / 2.0, length / 2.0))
+	var sound := _sound_player("conveyor", g, Vector3(0, 0.8, length / 2.0), -6.0)
+	return {"cleats": cleats, "length": length, "running": false, "offset": 0.0, "sound": sound}
+
+
+## The station: a steel pedestal level with the belts, with a light ring around its top.
+func _build_station() -> void:
+	var g := Props.group(self, Vector3(STATION_TOP.x, FLOOR, STATION_TOP.z))
+	var steel := Props.mat(Props.STEEL, 0.45, 0.7)
+	var h := STATION_TOP.y - FLOOR
+	Props.cylinder(g, 0.6, 0.6, 0.06, Vector3(0, 0.03, 0), steel, Vector3.ZERO, 24)
+	Props.cylinder(g, 0.22, 0.28, h - 0.12, Vector3(0, h / 2.0, 0), Props.mat(Color(0.45, 0.07, 0.07), 0.5, 0.3),
+		Vector3.ZERO, 20)
+	Props.cylinder(g, 0.55, 0.55, 0.06, Vector3(0, h - 0.03, 0), steel, Vector3.ZERO, 24)
+	_station_ring = Props.glow(Color.RED, 1.0, true)
+	Props.torus(g, 0.55, 0.6, Vector3(0, h - 0.03, 0), _station_ring)
+	Props.solid_cylinder(g, 0.6, h, Vector3(0, h / 2.0, 0))
+	# The terminal, and the bin for scrapped cubes
+	var term := Props.terminal(self, TERMINAL_POS)
+	_screen = term["screen"]
+	_screen_glass = term["glass"]
+	Props.scrap_bin(self, SCRAP_BIN, 0.0)
+
+
+# --- Storage -------------------------------------------------------------------------
+
+func _build_storage() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7041
+	# Racks along the right wall and the back wall
+	Props.pallet_rack(self, Vector3(9.2, FLOOR, -2.85), -90.0, 5, rng)
+	Props.pallet_rack(self, Vector3(5.3, FLOOR, -10.25), 0.0, 2, rng)
+	# Behind the belts, out of reach: boxes nobody ever opened...
+	Props.box_stack(self, Vector3(-2.2, FLOOR, -9.8), 0.0, 2, rng)
+	Props.box_stack(self, Vector3(-3.6, FLOOR, -9.8), 0.0, 3, rng)
+	Props.crate(self, Vector3(-5.6, FLOOR, -9.9), 1.0, 12.0)
+	Props.crate(self, Vector3(-5.6, FLOOR + 1.016, -9.9), 0.6, -20.0)  # on the top band of the big one
+	Props.box_stack(self, Vector3(-6.8, FLOOR, -3.4), 90.0, 2, rng)
+	for i in 5:
+		Props.pallet(self, Vector3(-8.6, FLOOR + i * 0.125, -5.0), 90.0 + i * 3.0)
+	Props.crate(self, Vector3(-3.2, FLOOR, -3.3), 0.8, 25.0)
+	_lost_hat(Vector3(-3.25, FLOOR + 0.816, -3.25))
+	_tarp()
+	# Front right: a forklift and its pallets
+	Props.box_stack(self, Vector3(8.6, FLOOR, 9.6), 0.0, 3, rng)
+	Props.box_stack(self, Vector3(8.6, FLOOR, 8.3), 0.0, 2, rng)
+	Props.forklift(self, Vector3(6.2, FLOOR, 7.2), -131.0)
+	# Chains hanging from the cross beams (they sway a little)
+	for c in [[Vector3(-3.0, HEIGHT - 0.25, -5.25), 3.4], [Vector3(3.0, HEIGHT - 0.25, -8.75), 3.0],
+			[Vector3(7.5, HEIGHT - 0.25, 5.25), 3.6]]:
+		_chains.append(Props.chain(self, c[0], c[1]))
+
+
+## An elf hat, left on top of a crate.
+func _lost_hat(pos: Vector3) -> void:
+	var hat := Props.group(self, pos, 35.0)
+	Props.cylinder(hat, 0.0, 0.12, 0.35, Vector3(0, 0.057, 0), Props.mat(Color(0.1, 0.5, 0.2), 0.9), Vector3(0, 0, 108.9))
+	Props.torus(hat, 0.1, 0.15, Vector3(0.1656, 0.1137, 0), Props.mat(Color.WHITE, 1.0), Vector3(0, 0, 108.9))
+	Props.sphere(hat, 0.05, Vector3(-0.18, 0.05, 0), Props.mat(Color.WHITE, 1.0))
+
+
+## Something big under a tarp, in the dark corner. An antler sticks out.
+func _tarp() -> void:
+	var cloth := Props.mat(Color(0.18, 0.24, 0.28), 0.9)
+	Props.sphere(self, 1.0, Vector3(-7.9, 0.3, -9.2), cloth, Vector3(1.1, 0.7, 0.9))
+	Props.sphere(self, 0.6, Vector3(-7.4, 0.62, -9.5), cloth, Vector3(1.0, 0.9, 1.1))
+	var bone := Props.mat(Color(0.82, 0.76, 0.62), 0.7)
+	var base := Vector3(-8.3, 0.85, -9.0)
+	var tip := Vector3(-8.65, 1.4, -8.75)
+	Props.limb(self, base, tip, 0.025, bone)
+	Props.limb(self, base.lerp(tip, 0.55), Vector3(-8.4, 1.35, -8.6), 0.018, bone)
+	Props.limb(self, base.lerp(tip, 0.75), Vector3(-8.9, 1.42, -8.95), 0.016, bone)
+
+
+# --- The front left corner -----------------------------------------------------------------
+
+func _build_corner() -> void:
+	Props.dead_tree(self, Vector3(-8.2, FLOOR, 9.2))
+	# Old drums, one lying on its side
+	Props.barrel(self, Vector3(-9.3, FLOOR, 6.94), Color(0.2, 0.3, 0.45))
+	Props.barrel(self, Vector3(-9.3, FLOOR, 6.26), Color(0.5, 0.1, 0.08))
+	Props.barrel(self, Vector3(-8.71, FLOOR, 6.6), Color(0.18, 0.3, 0.2))
+	Props.barrel(self, Vector3(-7.6, FLOOR + 0.32, 4.6), Color(0.5, 0.1, 0.08), Vector3(0, 30, 90))
+	# A fire in a drum. Who lit it?
+	var fire := Props.burn_barrel(self, BURN_BARREL)
+	_fire_light = fire["light"]
+	_flames = fire["flames"]
+	# Lockers against the left wall (the concrete band sticks out 4 cm)
+	var x := -WIDTH / 2.0 + WALL / 2.0 + 0.04 + 0.25
+	Props.locker(self, Vector3(x, FLOOR, 0.7), 90.0, "39")
+	Props.locker(self, Vector3(x, FLOOR, 1.32), 90.0, "40")
+	Props.locker(self, Vector3(x, FLOOR, 1.94), 90.0, "41", true)
+	_build_poster(Vector3(-WIDTH / 2.0 + WALL / 2.0, 1.9, 3.2), 90.0)
+	_build_clock(Vector3(-4.5, 3.4, DEPTH / 2.0 - WALL / 2.0), 180.0)
+
+
+## A clock on the front wall... stopped at one minute to midnight.
+func _build_clock(pos: Vector3, rot_y: float) -> void:
+	var g := Props.group(self, pos, rot_y)  # its face toward local +Z
+	Props.cylinder(g, 0.3, 0.3, 0.05, Vector3(0, 0, 0.025), Props.mat(Props.STEEL, 0.5, 0.6), Vector3(90, 0, 0), 24)
+	Props.cylinder(g, 0.26, 0.26, 0.01, Vector3(0, 0, 0.055), Props.mat(Color(0.85, 0.83, 0.75), 0.7),
+		Vector3(90, 0, 0), 24)
+	var ink := Props.mat(Color(0.08, 0.06, 0.05), 0.6)
+	for i in 12:
+		var a := TAU * i / 12.0
+		var major := i % 3 == 0
+		Props.box(g, Vector3(0.015, 0.05 if major else 0.03, 0.006),
+			Vector3(sin(a), cos(a), 0) * 0.215 + Vector3(0, 0, 0.063), ink, Vector3(0, 0, -rad_to_deg(a)))
+	_clock_hand(g, 0.13, 0.018, -0.5, 0.069, ink)  # hours: almost midnight
+	_clock_hand(g, 0.2, 0.012, -6.0, 0.075, ink)   # minutes: 59
+	Props.sphere(g, 0.018, Vector3(0, 0, 0.075), Props.mat(Props.GOLD, 0.3, 0.8))
+
+
+func _clock_hand(g: Node3D, length: float, width: float, angle_deg: float, z: float, material: Material) -> void:
+	var a := deg_to_rad(angle_deg)
+	Props.box(g, Vector3(width, length, 0.006), Vector3(sin(a), cos(a), 0) * length / 2.0 + Vector3(0, 0, z),
+		material, Vector3(0, 0, -angle_deg))
+
+
+## An "EMPLOYEE OF THE MONTH" poster. The photo is crossed out...
+func _build_poster(pos: Vector3, rot_y: float) -> void:
+	var g := Props.group(self, pos, rot_y)  # its front toward local +Z
+	Props.box(g, Vector3(0.62, 0.84, 0.006), Vector3(0, 0, 0.004), Props.mat(Color(0.93, 0.88, 0.72), 0.9))
+	Props.box(g, Vector3(0.42, 0.42, 0.004), Vector3(0, 0.02, 0.01), Props.mat(Color(0.35, 0.38, 0.42), 0.8))
+	# The elf's portrait (face + hat), all flat
+	Props.sphere(g, 0.08, Vector3(0, 0.0, 0.016), Props.mat(Color(0.95, 0.78, 0.65), 0.8), Vector3(1, 1, 0.02))
+	var hat := Props.cone(g, 0.09, 0.16, Vector3(0, 0.15, 0.019), Props.mat(Color(0.1, 0.5, 0.2), 0.8))
+	hat.scale.z = 0.02
+	# A big red cross over it
+	for s in [-1, 1]:
+		Props.box(g, Vector3(0.5, 0.03, 0.003), Vector3(0, 0.02, 0.0245 + s * 0.0005), Props.mat(Color(0.75, 0.05, 0.05), 0.7),
+			Vector3(0, 0, s * 45))
+	for corner in [Vector2(-0.27, 0.38), Vector2(0.27, 0.38), Vector2(-0.27, -0.38), Vector2(0.27, -0.38)]:
+		Props.sphere(g, 0.012, Vector3(corner.x, corner.y, 0.008), Props.mat(Props.RED, 0.4))  # pins
+	Props.text(g, "EMPLOYEE\nOF THE MONTH", 22, Color(0.2, 0.12, 0.05), Vector3(0, 0.33, 0.009), 0.0025, true)
+	Props.text(g, "Elf #41\nMISSING", 26, Color(0.7, 0.05, 0.05), Vector3(0, -0.3, 0.009), 0.0025, true)
+
+
+# --- Signs ---------------------------------------------------------------------------
+
+func _build_signs() -> void:
+	var inner_z := DEPTH / 2.0 - WALL / 2.0
+	var inner_x := WIDTH / 2.0 - WALL / 2.0
+	var dark := Color(0.08, 0.06, 0.04)
+	var yellow := Props.mat(Props.SAFETY_YELLOW, 0.6)
+	# EXIT, glowing green above the door (facing the inside)
+	_exit_sign = Props.glow(Color(0.1, 0.75, 0.3), 1.6, true)
+	Props.box(self, Vector3(0.8, 0.3, 0.06), Vector3(0, 4.95, inner_z - 0.03), _exit_sign)
+	Props.text(self, "EXIT", 64, Color(0.95, 1.0, 0.95), Vector3(0, 4.95, inner_z - 0.065), 0.004, false, Vector3(0, 180, 0))
+	var exit_light := OmniLight3D.new()
+	exit_light.light_color = Color(0.2, 1.0, 0.4)
+	exit_light.light_energy = 0.5
+	exit_light.omni_range = 3.0
+	exit_light.position = Vector3(0, 4.95, inner_z - 0.5)
+	add_child(exit_light)
+	# Above the back hatch: INCOMING, the counter, and a message painted on the wall
+	Props.box(self, Vector3(1.4, 0.3, 0.04), Vector3(0, 3.2, -inner_z + 0.02), yellow)
+	Props.text(self, "INCOMING", 48, dark, Vector3(0, 3.2, -inner_z + 0.045), 0.004, true)
+	Props.box(self, Vector3(2.4, 0.36, 0.05), Vector3(0, 3.78, -inner_z + 0.025), Props.mat(Color(0.03, 0.03, 0.03), 0.4))
+	_counter = Props.text(self, "", 48, Color(1.0, 0.15, 0.08), Vector3(0, 3.78, -inner_z + 0.055), 0.004)
+	Props.text(self, "SANTA IS WATCHING", 96, Color(0.42, 0.03, 0.03), Vector3(0, 4.5, -inner_z + 0.005), 0.0045, true)
+	# Above the left hatch: TO SANTA, and its red beacon
+	Props.box(self, Vector3(0.04, 0.3, 1.4), Vector3(-inner_x + 0.02, 3.2, STATION_TOP.z), yellow)
+	Props.text(self, "TO SANTA", 48, dark, Vector3(-inner_x + 0.045, 3.2, STATION_TOP.z), 0.004, true, Vector3(0, 90, 0))
+	_beacon = Props.glow(Color(1.0, 0.1, 0.05), 0.3, true)
+	Props.sphere(self, 0.1, Vector3(-inner_x + 0.1, 3.62, STATION_TOP.z), _beacon)
+	_beacon_light = OmniLight3D.new()
+	_beacon_light.light_color = Color(1.0, 0.1, 0.05)
+	_beacon_light.light_energy = 0.0
+	_beacon_light.omni_range = 6.0
+	_beacon_light.position = Vector3(-inner_x + 0.5, 3.6, STATION_TOP.z)
+	add_child(_beacon_light)
+
+
+# --- Outside ---------------------------------------------------------------------------
+
+func _build_exterior() -> void:
+	var outer_z := DEPTH / 2.0 + WALL / 2.0
+	# The sign above the door
+	Props.box(self, Vector3(5.2, 1.0, 0.06), Vector3(0, 5.1, outer_z + 0.03), Props.mat(Color(0.1, 0.1, 0.11), 0.6, 0.3))
+	Props.text(self, "SANTA'S WAREHOUSE", 96, Color(0.85, 0.78, 0.55), Vector3(0, 5.25, outer_z + 0.065), 0.0045, true)
+	Props.text(self, "NO ELF LEAVES BEFORE THE QUOTA IS MET", 32, Color(0.75, 0.2, 0.15),
+		Vector3(0, 4.82, outer_z + 0.065), 0.0045, true)
+	# A lamp above the door
+	var iron := Props.mat(Color(0.08, 0.08, 0.1), 0.5, 0.6)
+	Props.limb(self, Vector3(0, 6.0, outer_z), Vector3(0, 6.0, outer_z + 0.55), 0.025, iron)
+	Props.cylinder(self, 0.05, 0.22, 0.18, Vector3(0, 5.885, outer_z + 0.55), iron)  # under the arm
+	Props.sphere(self, 0.06, Vector3(0, 5.78, outer_z + 0.55), Props.glow(Color(1, 0.8, 0.5), 3.0))
+	var lamp := SpotLight3D.new()
+	lamp.light_color = Color(1, 0.8, 0.55)
+	lamp.light_energy = 2.5
+	lamp.spot_range = 9.0
+	lamp.spot_angle = 55.0
+	lamp.position = Vector3(0, 5.7, outer_z + 0.55)
+	lamp.rotation_degrees.x = -90.0
+	add_child(lamp)
+	# Yellow bollards on each side of the door
+	for x in [-2.3, 2.3]:
+		Props.cylinder(self, 0.1, 0.1, 1.0, Vector3(x, 0.5, outer_z + 0.45), Props.mat(Props.SAFETY_YELLOW, 0.6))
+		Props.cylinder(self, 0.105, 0.105, 0.12, Vector3(x, 0.75, outer_z + 0.45), Props.mat(Color(0.05, 0.05, 0.05), 0.8))
+		Props.solid_cylinder(self, 0.1, 1.0, Vector3(x, 0.5, outer_z + 0.45))
+	# The sheds behind the two hatches
+	_annex(Vector3(0, 0, -outer_z), 180.0)
+	_annex(Vector3(-WIDTH / 2.0 - WALL / 2.0, 0, STATION_TOP.z), -90.0)
+
+
+## A small dark shed against the outside of a wall (pos: on the wall's outer face),
+## its inside toward local +Z. A dim red light glows inside.
+func _annex(pos: Vector3, rot_y: float) -> void:
+	var g := Props.group(self, pos, rot_y)
+	var metal := Props.mat(Color(0.16, 0.18, 0.2), 0.6, 0.3)
+	for x in [-1.15, 1.15]:
+		Props.box(g, Vector3(0.2, ANNEX_HEIGHT, 2.25), Vector3(x, ANNEX_HEIGHT / 2.0, 1.125), metal)
+	Props.box(g, Vector3(2.1, ANNEX_HEIGHT, 0.2), Vector3(0, ANNEX_HEIGHT / 2.0, 2.15), metal)
+	Props.box(g, Vector3(2.5, 0.15, 2.25), Vector3(0, ANNEX_HEIGHT + 0.075, 1.125), metal)
+	Props.box(g, Vector3(2.6, 0.1, 2.3), Vector3(0, ANNEX_HEIGHT + 0.2, 1.15), Props.mat(Props.SNOW, 1.0))
+	Props.solid_box(g, Vector3(2.5, ANNEX_HEIGHT + 0.15, 2.25), Vector3(0, (ANNEX_HEIGHT + 0.15) / 2.0, 1.125))
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.12, 0.08)
+	light.light_energy = 0.5
+	light.omni_range = 2.6
+	light.position = Vector3(0, 2.4, 1.2)
+	g.add_child(light)
+
+
+## A 3D sound at a place, ready to be played (it does not start on its own).
+func _sound_player(sound_name: String, parent: Node3D, pos: Vector3, volume_db: float) -> AudioStreamPlayer3D:
+	var p := AudioStreamPlayer3D.new()
+	p.stream = Sound.get_stream(sound_name)
+	p.bus = "SFX"
+	p.volume_db = volume_db
+	p.unit_size = 3.0
+	p.max_distance = 25.0
+	p.position = pos
+	parent.add_child(p)
+	return p
+
+
+# --- Animation ---------------------------------------------------------------------------
+
+func _process(delta: float) -> void:
+	_time += delta
+	var dread := GameState.dread()
+	_update_lamps(delta, dread)
+	_update_belts(delta)
+	_update_station()
+	_update_screen(delta, dread)
+	# The garland blinks (and turns red when Santa starts acting strange...)
+	for i in _garland.size():
+		var on := fmod(_time * 1.5 + i * 0.5, 2.0) > 0.5
+		_garland[i].emission = Color(0.8, 0, 0) if dread > 0.5 else _garland_colors[i]
+		_garland[i].emission_energy_multiplier = 2.5 if on else 0.3
+	# The fire crackles
+	_fire_light.light_energy = 1.6 + sin(_time * 13.0) * 0.25 + _rng.randf() * 0.4
+	for i in _flames.size():
+		var f: MeshInstance3D = _flames[i]
+		f.scale = Vector3(1, 0.8 + 0.35 * absf(sin(_time * (6.0 + i) + i)), 1)
+	# The chains sway, ever so slightly
+	for i in _chains.size():
+		_chains[i].rotation = Vector3(sin(_time * 0.6 + i * 1.7), 0, sin(_time * 0.45 + i * 2.3)) * 0.03
+	# The EXIT sign goes out for a moment, now and then
+	_exit_sign.emission_energy_multiplier = 0.2 if fmod(_time, 13.0) < 0.15 else 1.6
+	# The delivery beacon
+	if _flash > 0.0:
+		_flash -= delta
+		var lit := fmod(_flash, 0.3) > 0.15
+		_beacon.emission_energy_multiplier = 6.0 if lit else 0.3
+		_beacon_light.light_energy = 2.5 if lit else 0.0
+	else:
+		_beacon.emission_energy_multiplier = 0.3
+		_beacon_light.light_energy = 0.0
+	# The counter above the back hatch
+	if GameState.deliveries != _shown_deliveries:
+		_shown_deliveries = GameState.deliveries
+		_counter.text = "DELIVERED: %d" % _shown_deliveries
+
+
+## Flickering lamps go out now and then. When dread rises, every lamp starts to
+## glitch, and their light turns red.
+func _update_lamps(delta: float, dread: float) -> void:
+	var tint := LAMP_WARM.lerp(LAMP_RED, clampf((dread - 0.3) / 0.7, 0.0, 1.0) * 0.8)
+	for lamp in _lamps:
+		var flickery: bool = lamp["kind"] == 1
+		var next: float = lamp["next"] - delta
+		var glitch: float = lamp["glitch"] - delta
+		if next <= 0.0:
+			if flickery:
+				glitch = _rng.randf_range(0.2, 1.2)
+				next = _rng.randf_range(2.0, 7.0)
+				if lamp.has("buzz"):
+					(lamp["buzz"] as AudioStreamPlayer3D).play()
+			else:
+				if dread >= 0.2:
+					glitch = _rng.randf_range(0.1, 0.4)
+				next = lerpf(40.0, 5.0, dread) * _rng.randf_range(0.6, 1.4)
+		lamp["next"] = next
+		lamp["glitch"] = glitch
+		var on := glitch <= 0.0 or _rng.randf() > 0.55
+		var light: SpotLight3D = lamp["light"]
+		var bulb: StandardMaterial3D = lamp["bulb"]
+		light.light_energy = lamp["energy"] * (1.0 if on else 0.04)
+		light.light_color = tint
+		bulb.emission = tint
+		bulb.emission_energy_multiplier = 5.0 if on else 0.2
+
+
+func _update_belts(delta: float) -> void:
+	for b in _belts:
+		if not b["running"]:
+			continue
+		var length: float = b["length"]
+		var offset: float = fmod(b["offset"] + BELT_SPEED * delta, length)
+		b["offset"] = offset
+		var cleats: Array = b["cleats"]
+		for i in cleats.size():
+			var c: Node3D = cleats[i]
+			c.position.z = fmod(i * length / cleats.size() + offset, length)
+
+
+func _update_station() -> void:
+	var color := Color(1.0, 0.08, 0.05)
+	var energy := 0.6 + 0.5 * sin(_time * 2.0)
+	match _station_state:
+		StationState.BUSY:
+			color = Color(1.0, 0.55, 0.05)
+			energy = 2.5 if fmod(_time, 0.5) < 0.25 else 0.4
+		StationState.READY:
+			color = Color(0.15, 1.0, 0.3)
+			energy = 2.0
+	_station_ring.albedo_color = color
+	_station_ring.emission = color
+	_station_ring.emission_energy_multiplier = energy
+
+
+## The terminal's screen: the station's status and a blinking cursor. Late at night,
+## it sometimes shows something else...
+func _update_screen(delta: float, dread: float) -> void:
+	var status := "EMPTY\n> ORDER A CUBE"
+	match _station_state:
+		StationState.BUSY:
+			status = "BUSY\n> PLEASE WAIT"
+		StationState.READY:
+			status = "READY\n> SOLVE IT"
+	var text := "CUBE ORDER SYSTEM\n\nSTATION: " + status + ("_" if fmod(_time, 1.0) < 0.5 else " ")
+	_next_glitch -= delta
+	if _next_glitch <= 0.0:
+		_next_glitch = _rng.randf_range(6.0, 14.0)
+		if dread > 0.6:
+			_screen_glitch = 0.25
+	if _screen_glitch > 0.0:
+		_screen_glitch -= delta
+		text = "\n  HE SEES YOU\n  HE SEES YOU\n  HE SEES YOU"
+	_screen_glass.emission_energy_multiplier = 0.6 + _rng.randf() * 0.08
+	if text != _screen_text:
+		_screen_text = text
+		_screen.text = text
+		_screen.modulate = Color(1.0, 0.2, 0.15) if _screen_glitch > 0.0 else Color(0.4, 1.0, 0.5)

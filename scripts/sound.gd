@@ -1,18 +1,19 @@
 extends Node
-## Tous les sons du jeu (autoload « Sound »).
-##   Sound.play("click")                 -> joue un bruitage
-##   Sound.play_random("step_snow", 3)   -> joue step_snow_1, _2 ou _3 au hasard
-##   Sound.play_music("music_box")       -> change la musique (avec fondu)
-## Les fichiers sont dans res://sounds/ (fabriqués par tools/generate_sounds.py).
+## Every sound of the game (autoload "Sound").
+##   Sound.play("click")                 -> plays a sound effect
+##   Sound.play_random("step_snow", 3)   -> plays step_snow_1, _2 or _3 at random
+##   Sound.play_music("music_box")       -> changes the music (with a fade)
+## The files are in res://sounds/ (made by tools/generate_sounds.py).
 
-const LOOPS := ["music_box", "wind", "fire", "drone", "engine"]
+const LOOPS := ["music_box", "wind", "fire", "drone", "engine", "hum", "conveyor"]
 const NAMES := [
 	"click", "type", "twist", "solved", "send", "letter", "stamp", "boom",
 	"drone", "fire", "wind", "music_box",
-	"step_wood_1", "step_wood_2", "step_wood_3",
 	"step_snow_1", "step_snow_2", "step_snow_3",
+	"step_concrete_1", "step_concrete_2", "step_concrete_3",
 	"engine", "door", "gate", "beep", "error", "unlock", "mat",
 	"honk", "boing", "zoom", "twinkle",
+	"hum", "conveyor", "hatch", "scrap", "buzz", "order",
 ]
 
 var music: AudioStreamPlayer
@@ -28,7 +29,7 @@ func _ready() -> void:
 	for sound_name in NAMES:
 		var path := "res://sounds/%s.wav" % sound_name
 		if not ResourceLoader.exists(path):
-			push_warning("Son manquant : " + path)
+			push_warning("Missing sound: " + path)
 			continue
 		var stream: AudioStream = load(path)
 		if sound_name in LOOPS:
@@ -48,7 +49,7 @@ func get_stream(sound_name: String) -> AudioStream:
 	return _streams.get(sound_name)
 
 
-## Joue un bruitage (non positionné dans l'espace).
+## Plays a sound effect (not placed in space).
 func play(sound_name: String, volume_db := 0.0, pitch := 1.0) -> void:
 	var stream: AudioStream = _streams.get(sound_name)
 	if stream == null:
@@ -65,7 +66,7 @@ func play_random(prefix: String, count: int, volume_db := 0.0) -> void:
 	play("%s_%d" % [prefix, randi() % count + 1], volume_db, randf_range(0.9, 1.1))
 
 
-## Change de musique avec un fondu (ne fait rien si elle joue déjà, sauf le volume).
+## Changes the music with a fade (if it is already playing, only the volume changes).
 func play_music(sound_name: String, volume_db := -8.0, fade := 1.5) -> void:
 	if _music_tween:
 		_music_tween.kill()
@@ -90,7 +91,7 @@ func stop_music(fade := 1.5) -> void:
 	_music_tween.tween_callback(music.stop)
 
 
-## Crée un son 3D qui tourne en boucle à un endroit (ex : le feu de cheminée).
+## Makes a 3D sound that plays (in a loop, for loops) at a place (e.g. a fire).
 func make_3d(sound_name: String, parent: Node3D, pos: Vector3, volume_db := 0.0,
 		unit_size := 3.0, max_distance := 20.0) -> AudioStreamPlayer3D:
 	var p := AudioStreamPlayer3D.new()
@@ -106,7 +107,7 @@ func make_3d(sound_name: String, parent: Node3D, pos: Vector3, volume_db := 0.0,
 	return p
 
 
-## Crée un son 2D qui tourne en boucle (ex : le vent).
+## Makes a 2D sound that plays in a loop (e.g. the wind).
 func make_loop_player(sound_name: String, parent: Node, volume_db := 0.0) -> AudioStreamPlayer:
 	var p := AudioStreamPlayer.new()
 	p.stream = _streams.get(sound_name)

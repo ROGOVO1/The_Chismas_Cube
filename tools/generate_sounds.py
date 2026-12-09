@@ -1,23 +1,23 @@
 #!/usr/bin/env python3
-"""Fabrique tous les sons du jeu par synthèse (aucun fichier téléchargé).
+"""Makes every sound of the game by synthesis (nothing is downloaded).
 
-Usage :  python3 tools/generate_sounds.py
-Résultat : des fichiers .wav dans le dossier sounds/ (Godot les importe tout seul).
+Usage:   python3 tools/generate_sounds.py
+Result:  .wav files in the sounds/ folder (Godot imports them by itself).
 
-Les sons en boucle (musique, vent, feu, bourdon) sont construits pour se raccorder
-parfaitement, et contiennent un bloc « smpl » qui indique la boucle à Godot.
+The looping sounds (music, wind, fire, drones, hums...) are built to join up
+perfectly, and they hold a "smpl" chunk that tells Godot where the loop is.
 """
 import os
 import struct
 
 import numpy as np
 
-SR = 22050  # fréquence d'échantillonnage
+SR = 22050  # sample rate
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "sounds")
 rng = np.random.default_rng(1225)
 
 
-# --- Outils -----------------------------------------------------------------
+# --- Tools ------------------------------------------------------------------
 
 def times(duration):
     return np.arange(int(duration * SR)) / SR
@@ -28,7 +28,7 @@ def noise(duration):
 
 
 def band(x, lo=None, hi=None):
-    """Filtre passe-bande doux par FFT (circulaire : idéal pour les boucles)."""
+    """A soft band-pass filter, by FFT (circular: ideal for loops)."""
     spectrum = np.fft.rfft(x)
     f = np.fft.rfftfreq(len(x), 1 / SR)
     gain = np.ones_like(f)
@@ -52,7 +52,7 @@ def normalize(x, peak=0.9):
 
 
 def add(buf, sound, start, circular=False):
-    """Ajoute un son dans un tampon (en boucle si circular)."""
+    """Adds a sound into a buffer (wrapping around if circular)."""
     start = int(start)
     if circular:
         idx = (start + np.arange(len(sound))) % len(buf)
@@ -77,11 +77,11 @@ def write_wav(name, x, loop=False):
     path = os.path.join(OUT, name + ".wav")
     with open(path, "wb") as f:
         f.write(data)
-    print(f"  {name}.wav  {len(x) / SR:5.2f} s{'  (boucle)' if loop else ''}")
+    print(f"  {name}.wav  {len(x) / SR:5.2f} s{'  (loop)' if loop else ''}")
 
 
 def bell(freq, duration, tau=1.0, partials=((1, 1.0, 1.0), (2.76, 0.35, 0.35), (5.4, 0.15, 0.12))):
-    """Cloche : partiels (rapport de fréquence, amplitude, durée relative)."""
+    """A bell: partials (frequency ratio, amplitude, relative duration)."""
     t = times(duration)
     out = np.zeros_like(t)
     for ratio, amp, rel in partials:
@@ -166,7 +166,7 @@ def make_letter():
     write_wav("letter", normalize(rustle * env, 0.6))
 
 
-# --- Cinématique ------------------------------------------------------------
+# --- Cutscene ---------------------------------------------------------------
 
 def make_stamp():
     t = times(0.4)
@@ -187,7 +187,7 @@ def make_boom():
 
 
 def make_drone():
-    d = 8.0  # toutes les fréquences font un nombre entier de cycles en 8 s
+    d = 8.0  # every frequency makes a whole number of cycles in 8 s
     t = times(d)
     x = (np.sin(2 * np.pi * 55.0 * t) + np.sin(2 * np.pi * 55.5 * t)
          + 0.5 * np.sin(2 * np.pi * 82.5 * t) + 0.25 * np.sin(2 * np.pi * 110.25 * t))
@@ -196,19 +196,20 @@ def make_drone():
     write_wav("drone", normalize(x, 0.7), loop=True)
 
 
-# --- Déplacements -----------------------------------------------------------
+# --- Footsteps --------------------------------------------------------------
 
 def make_steps():
     for i in range(1, 4):
-        # Bois : un « toc » sourd
+        # Wood: a dull "knock". The game no longer uses it (the warehouse floor is
+        # concrete), but it is still computed so that the random numbers, and so
+        # every other sound, stay exactly the same.
         d = 0.2
         t = times(d)
         f0 = rng.uniform(95, 130)
         f = f0 * (1 + 0.6 * np.exp(-t / 0.02))
         x = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t / 0.05)
         x += band(noise(d), lo=300, hi=1800) * np.exp(-t / 0.015) * 0.5
-        write_wav(f"step_wood_{i}", normalize(x, 0.7))
-        # Neige : plein de petits craquements
+        # Snow: lots of little crunches
         d = 0.3
         x = np.zeros(int(d * SR))
         grain_t = times(0.008)
@@ -220,7 +221,7 @@ def make_steps():
         write_wav(f"step_snow_{i}", normalize(x, 0.6))
 
 
-# --- Ambiances en boucle ----------------------------------------------------
+# --- Ambient loops ----------------------------------------------------------
 
 def make_fire():
     d = 6.0
@@ -245,14 +246,14 @@ def make_wind():
     low = band(raw, lo=80, hi=350)
     mid = band(raw, lo=350, hi=1100)
     whistle = band(noise(d), lo=650, hi=800)
-    w = 2 * np.pi / d  # modulations périodiques sur la durée de la boucle
+    w = 2 * np.pi / d  # periodic modulations over the length of the loop
     x = (normalize(low) * (0.6 + 0.4 * np.sin(w * t + 1.0))
          + normalize(mid) * 0.5 * (0.5 + 0.5 * np.sin(2 * w * t + 2.0)) ** 2
          + normalize(whistle) * 0.25 * np.clip(np.sin(3 * w * t), 0, 1) ** 3)
     write_wav("wind", normalize(x, 0.6), loop=True)
 
 
-# --- Musique : « Jingle Bells » (domaine public) en boîte à musique -----------
+# --- Music: "Jingle Bells" (public domain) on a music box --------------------
 
 def make_music_box():
     bpm = 132
@@ -263,7 +264,7 @@ def make_music_box():
     line4 = [(72, 1), (72, 1), (72, 1.5), (72, 0.5), (72, 1), (71, 1), (71, 1), (71, 0.5), (71, 0.5),
              (74, 1), (74, 1), (72, 1), (69, 1), (67, 4)]
     melody = line1 + line2 + line1 + line4
-    chords = [55, 55, 55, 55, 48, 55, 57, 50, 55, 55, 55, 55, 48, 55, 50, 55]  # une fondamentale par mesure
+    chords = [55, 55, 55, 55, 48, 55, 57, 50, 55, 55, 55, 55, 48, 55, 50, 55]  # one root note per bar
     total_beats = sum(d for _, d in melody)
     buf = np.zeros(int(total_beats * beat * SR))
     pos = 0.0
@@ -277,10 +278,10 @@ def make_music_box():
     write_wav("music_box", normalize(buf, 0.6), loop=True)
 
 
-# --- Arrivée à l'usine : voiture, portail, clavier à code ---------------------
+# --- Arriving at the warehouse: car, gate, code keypad ------------------------
 
 def make_engine():
-    d = 4.0  # 40 Hz et 0.5 Hz font un nombre entier de cycles en 4 s : boucle parfaite
+    d = 4.0  # 40 Hz and 0.5 Hz make a whole number of cycles in 4 s: a perfect loop
     t = times(d)
     f0 = 40.0
     x = np.zeros_like(t)
@@ -306,7 +307,7 @@ def make_gate():
     n = int(d * SR)
     t = times(d)
     x = np.zeros(n)
-    # Grincement : des petits « accrocs » métalliques de plus en plus espacés
+    # Creaking: little metallic "snags", further and further apart
     pos = 0.0
     while pos < 2.4:
         rate = 35 + 25 * np.sin(pos * 2.3) + rng.uniform(-5, 5)
@@ -315,7 +316,7 @@ def make_gate():
         pos += 1.0 / rate
     x = band(x, lo=400, hi=3000)
     x *= np.minimum(1.0, t / 0.2) * np.clip((2.5 - t) / 0.3, 0, 1)
-    # Le battant arrive en butée : « clang »
+    # The gate leaf hits its stop: "clang"
     clang = np.zeros(n)
     hit = bell(180, 1.2, tau=0.5, partials=((1, 1.0, 1.0), (2.4, 0.6, 0.5), (4.1, 0.4, 0.3), (6.3, 0.2, 0.2)))
     add(clang, hit, 2.45 * SR)
@@ -360,10 +361,10 @@ def make_mat():
     write_wav("mat", normalize((swish + grit) * env, 0.6))
 
 
-# --- Le départ du renne (façon dessin animé) ----------------------------------
+# --- The reindeer drives away (cartoon style) ---------------------------------
 
 def make_honk():
-    """Bip ! Un petit klaxon à deux notes, un peu nasillard."""
+    """Beep! A little two-note horn, a bit nasal."""
     d = 0.24
     t = times(d)
     x = np.zeros_like(t)
@@ -375,7 +376,7 @@ def make_honk():
 
 
 def make_boing():
-    """Boing ! Un ressort qui monte en tremblant."""
+    """Boing! A spring that goes up, wobbling."""
     d = 0.7
     t = times(d)
     f = 140 + 360 * (1 - np.exp(-t / 0.12)) + 45 * np.sin(2 * np.pi * 14 * t) * np.exp(-t / 0.35)
@@ -386,7 +387,7 @@ def make_boing():
 
 
 def make_zoom():
-    """Zoum ! Un sifflement qui monte, avec un souffle d'air."""
+    """Zoom! A whistle that rises, with a rush of air."""
     d = 1.4
     t = times(d)
     f = 260 * (2200 / 260) ** (t / d)
@@ -398,15 +399,126 @@ def make_zoom():
 
 
 def make_twinkle():
-    """Ting ! Quatre petites clochettes qui montent : l'étoile qui scintille."""
+    """Ting! Four little bells going up: the twinkling star."""
     buf = np.zeros(int(1.2 * SR))
     for i, note in enumerate((84, 88, 91, 96)):
         add(buf, bell(midi(note), 0.9, tau=0.35, partials=((1, 1.0, 1.0), (2.76, 0.3, 0.3))), i * 0.07 * SR)
     write_wav("twinkle", normalize(buf, 0.5))
 
 
+# --- The warehouse ----------------------------------------------------------
+
+def make_hum():
+    """The warehouse hums: mains hum, a faint whine and a deep rumble (loop)."""
+    d = 6.0  # every frequency makes a whole number of cycles in 6 s
+    t = times(d)
+    x = (np.sin(2 * np.pi * 50.0 * t) + 0.8 * np.sin(2 * np.pi * 50.5 * t)
+         + 0.6 * np.sin(2 * np.pi * 100.0 * t) + 0.3 * np.sin(2 * np.pi * 150.0 * t)
+         + 0.04 * np.sin(2 * np.pi * 3000.0 * t))
+    x = np.tanh(x * 0.7)
+    x += band(noise(d), lo=25, hi=180) * 3.0
+    x *= 0.85 + 0.15 * np.sin(2 * np.pi * t / d)
+    write_wav("hum", normalize(x, 0.6), loop=True)
+
+
+def make_conveyor():
+    """A running conveyor belt: motor whine, rumble and the clack of the rollers (loop)."""
+    d = 2.0
+    n = int(d * SR)
+    t = times(d)
+    motor = np.tanh(np.sin(2 * np.pi * 120.0 * t) + 0.5 * np.sin(2 * np.pi * 240.0 * t)
+                    + 0.3 * np.sin(2 * np.pi * 37.5 * t))
+    x = normalize(motor, 0.35) + normalize(band(noise(d), lo=60, hi=500), 0.35)
+    for k in range(8):  # a roller clacks every quarter of a second
+        clack = band(noise(0.04), lo=900, hi=5000) * np.exp(-times(0.04) / 0.006)
+        add(x, clack * rng.uniform(0.25, 0.45), (k * 0.25 + rng.uniform(-0.01, 0.01)) * SR, circular=True)
+        thump = np.sin(2 * np.pi * 70 * times(0.06)) * np.exp(-times(0.06) / 0.015)
+        add(x, thump * 0.3, (k * 0.25 + 0.12) * SR, circular=True)
+    assert len(x) == n
+    write_wav("conveyor", normalize(x, 0.6), loop=True)
+
+
+def make_concrete_steps():
+    """Footsteps on concrete: a short, hard tap with a little grit."""
+    for i in range(1, 4):
+        d = 0.18
+        t = times(d)
+        tap = band(noise(d), lo=500, hi=4500) * np.exp(-t / rng.uniform(0.008, 0.014))
+        f0 = rng.uniform(70, 95)
+        thud = np.sin(2 * np.pi * f0 * t) * np.exp(-t / 0.025) * 0.8
+        grit = band(noise(d), lo=3000, hi=8000) * (rng.uniform(0, 1, len(t)) > 0.97) * np.exp(-t / 0.05)
+        x = (tap + thud + grit * 0.6) * np.minimum(1.0, t / 0.001)
+        write_wav(f"step_concrete_{i}", normalize(x, 0.6))
+
+
+def make_hatch():
+    """The rubber strips of a hatch flap as a cube goes through."""
+    d = 1.3
+    t = times(d)
+    x = band(noise(d), lo=80, hi=600) * np.exp(-((t - 0.25) / 0.25) ** 2) * 0.4  # a rush of air
+    for k in range(9):
+        start = 0.03 + k * 0.09 + rng.uniform(0, 0.05)
+        slap = band(noise(0.08), lo=150, hi=1800) * np.exp(-times(0.08) / 0.015)
+        add(x, slap * rng.uniform(0.5, 1.0) * np.exp(-start / 0.5), start * SR)
+    write_wav("hatch", normalize(x, 0.7))
+
+
+def make_scrap():
+    """A cube crashes into the steel scrap bin, among the broken ones."""
+    d = 1.4
+    x = np.zeros(int(d * SR))
+    metal = ((1, 1.0, 1.0), (2.32, 0.6, 0.5), (3.71, 0.4, 0.35), (5.13, 0.25, 0.2))
+    for k, start in enumerate([0.0, 0.07, 0.15, 0.26, 0.4]):
+        hit = bell(rng.uniform(260, 900), d - start, tau=rng.uniform(0.15, 0.45), partials=metal)
+        add(x, hit * (1.0 if k == 0 else rng.uniform(0.3, 0.6)), start * SR)
+        crunch = band(noise(0.12), lo=800, hi=7000) * np.exp(-times(0.12) / 0.02)
+        add(x, crunch * rng.uniform(0.4, 0.9), start * SR)
+    thud = np.sin(2 * np.pi * 60 * times(0.3)) * np.exp(-times(0.3) / 0.08)
+    add(x, thud * 1.2, 0)
+    x *= np.minimum(1.0, (d - times(d)) / 0.25)  # the ringing fades out before the end
+    write_wav("scrap", normalize(x, 0.85))
+
+
+def make_buzz():
+    """A failing lamp buzzes and crackles."""
+    d = 0.9
+    t = times(d)
+    x = np.zeros_like(t)
+    for k, amp in enumerate([1.0, 0.8, 0.6, 0.5, 0.35, 0.25], start=1):
+        x += amp * np.sin(2 * np.pi * 100.0 * k * t)
+    x = np.tanh(x * 2.0)
+    gate = np.zeros_like(t)  # it cuts in and out
+    pos = 0.0
+    while pos < d:
+        length = rng.uniform(0.02, 0.12)
+        if rng.uniform() < 0.65:
+            gate[(t >= pos) & (t < pos + length)] = rng.uniform(0.5, 1.0)
+        pos += length
+    gate = np.convolve(gate, np.ones(40) / 40, mode="same")
+    crackle = band(noise(d), lo=2000) * (rng.uniform(0, 1, len(t)) > 0.995) * 3.0
+    x = x * gate + crackle * gate
+    x *= np.minimum(1.0, t / 0.01) * np.minimum(1.0, (d - t) / 0.05)
+    write_wav("buzz", normalize(x, 0.5))
+
+
+def make_order():
+    """The terminal accepts an order: three beeps, then an old printer chatters."""
+    d = 1.2
+    x = np.zeros(int(d * SR))
+    for k, f in enumerate([880, 1175, 1760]):
+        bt = times(0.07)
+        beep = np.sign(np.sin(2 * np.pi * f * bt)) * 0.3 * np.minimum(1.0, (0.07 - bt) / 0.01)
+        add(x, beep, k * 0.09 * SR)
+    for k in range(int(0.6 * 38)):  # 38 pin strikes a second
+        strike = band(noise(0.012), lo=1500, hi=7000) * np.exp(-times(0.012) / 0.003)
+        add(x, strike * rng.uniform(0.4, 0.8), (0.4 + k / 38) * SR)
+    motor = band(noise(0.65), lo=150, hi=900) * 0.15
+    add(x, motor * np.sin(np.pi * times(0.65) / 0.65), 0.38 * SR)
+    write_wav("order", normalize(x, 0.6))
+
+
 if __name__ == "__main__":
-    print("Génération des sons dans", os.path.normpath(OUT))
+    print("Making the sounds in", os.path.normpath(OUT))
     make_click()
     make_type()
     make_twist()
@@ -427,8 +539,15 @@ if __name__ == "__main__":
     make_error()
     make_unlock()
     make_mat()
-    # (à la fin : les sons d'avant restent identiques)
+    # (new sounds go at the end: the older ones stay exactly the same)
     make_honk()
     make_boing()
     make_zoom()
     make_twinkle()
+    make_hum()
+    make_conveyor()
+    make_concrete_steps()
+    make_hatch()
+    make_scrap()
+    make_buzz()
+    make_order()

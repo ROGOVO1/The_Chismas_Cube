@@ -1,34 +1,34 @@
 class_name Gate
 extends Node3D
-## L'entrée de l'usine : une clôture autour de la cour, un portail fermé par un
-## code... et un tapis « BIENVENUE » sous lequel le code est caché.
-## Autour : une guirlande sur la clôture, une caméra qui suit le lutin des yeux,
-## et la cabane du gardien (il y a quelqu'un à la fenêtre... de loin).
+## The way into the warehouse: a fence around the yard, a gate locked with a
+## code... and a "WELCOME" mat with the code hidden under it.
+## Around it: a string of lights on the fence, a camera whose eyes follow the elf,
+## and the guard's hut (someone is at the window... from far away).
 ##
-## Le portail est sur le chemin, devant l'atelier (z = 24). La cour clôturée va
-## de x = -13 à 13 et de z = -15 à 24.
+## The gate is on the path, in front of the warehouse (z = 24). The fenced yard goes
+## from x = -13 to 13 and from z = -15 to 24.
 
-signal keypad_requested  ## Le lutin veut taper le code
-signal mat_moved         ## Le tapis a été poussé : le code est visible
+signal keypad_requested  ## The elf wants to type the code
+signal mat_moved         ## The mat was pushed: the code can be seen
 signal opened
 
 const Z := 24.0
-const HALF_OPENING := 1.55               ## Moitié de la largeur du portail
+const HALF_OPENING := 1.55               ## Half the width of the gate
 const PILLAR_X := 1.8
-const YARD_MIN := Vector2(-13.0, -15.0)  ## Coins de la cour (x, z)
+const YARD_MIN := Vector2(-13.0, -15.0)  ## Corners of the yard (x, z)
 const YARD_MAX := Vector2(13.0, Z)
-## Là où le lutin descend de la voiture (côté passager, à droite de la voiture garée).
+## Where the elf gets out of the car (passenger side, on the right of the parked car).
 const ARRIVAL_SPOT := Vector3(2.3, 0.1, 30.6)
 const MAT_POS := Vector3(0, 0, Z + 1.3)
 const MAT_SIZE := Vector3(1.2, 0.05, 0.75)
 const KEYPAD_POS := Vector3(PILLAR_X, 1.3, Z + 0.28)
-const FENCE_GATE_EDGE := PILLAR_X + 0.35  ## Premier poteau de la clôture, à côté du pilier
+const FENCE_GATE_EDGE := PILLAR_X + 0.35  ## First fence post, next to the pillar
 const BOOTH_POS := Vector3(4.6, 0, 21.4)
 
 var code := ""
 var is_open := false
 var mat_pushed := false
-## Ce que la caméra de surveillance suit (la caméra du lutin)
+## What the security camera follows (the elf's camera)
 var watch_target: Node3D
 
 var _leaves: Array[Node3D] = []
@@ -56,18 +56,18 @@ func _ready() -> void:
 	_build_booth()
 
 
-# --- Ce que le lutin peut faire ici ------------------------------------------------
+# --- What the elf can do here ----------------------------------------------------
 
-## Selon ce que vise le lutin : {"text": ..., "do": Callable}, ou {} si rien.
-## Il faut vraiment regarder l'objet (le boîtier, ou le tapis lui-même).
+## Depending on what the elf aims at: {"text": ..., "do": Callable}, or {} for nothing.
+## The elf must really look at the object (the keypad box, or the mat itself).
 func interaction(player: Player) -> Dictionary:
 	if is_open:
 		return {}
 	if player.aims_at_point(KEYPAD_POS, 0.25, 2.4):
-		return {"text": "taper le code", "do": func(): keypad_requested.emit()}
+		return {"text": "type the code", "do": func(): keypad_requested.emit()}
 	if not mat_pushed and player.aims_at_ground_rect(MAT_POS + Vector3(0, MAT_SIZE.y + 0.02, 0),
 			Vector2(MAT_SIZE.x, MAT_SIZE.z) / 2.0 + Vector2(0.05, 0.05), 0.0, 3.2):
-		return {"text": "pousser le tapis", "do": push_mat}
+		return {"text": "push the mat", "do": push_mat}
 	return {}
 
 
@@ -75,7 +75,7 @@ func check(entry: String) -> bool:
 	return entry == code
 
 
-## Le tapis glisse sur le côté... et dessous, il y a un papier avec le code.
+## The mat slides aside... and under it, there is a piece of paper with the code.
 func push_mat() -> void:
 	if mat_pushed:
 		return
@@ -87,7 +87,7 @@ func push_mat() -> void:
 	mat_moved.emit()
 
 
-## Les deux battants s'ouvrent vers l'intérieur de la cour.
+## The two leaves swing open, into the yard.
 func open(instant := false) -> void:
 	if is_open:
 		return
@@ -110,16 +110,16 @@ func open(instant := false) -> void:
 
 # --- Construction -----------------------------------------------------------------
 
-## Une clôture en bois tout autour de la cour (avec des murs invisibles).
+## A wooden fence all around the yard (with invisible walls).
 func _build_fence() -> void:
 	var a := YARD_MIN
 	var b := YARD_MAX
-	var gate_edge := FENCE_GATE_EDGE  # le poteau touche presque le pilier, sans rentrer dedans
-	_fence(Vector3(a.x, 0, a.y), Vector3(b.x, 0, a.y))  # fond
-	_fence(Vector3(a.x, 0, a.y), Vector3(a.x, 0, b.y))  # gauche
-	_fence(Vector3(b.x, 0, a.y), Vector3(b.x, 0, b.y))  # droite
-	_fence(Vector3(a.x, 0, b.y), Vector3(-gate_edge, 0, b.y))  # devant, à gauche du portail
-	_fence(Vector3(gate_edge, 0, b.y), Vector3(b.x, 0, b.y))   # devant, à droite
+	var gate_edge := FENCE_GATE_EDGE  # the post almost touches the pillar, without going into it
+	_fence(Vector3(a.x, 0, a.y), Vector3(b.x, 0, a.y))  # back
+	_fence(Vector3(a.x, 0, a.y), Vector3(a.x, 0, b.y))  # left
+	_fence(Vector3(b.x, 0, a.y), Vector3(b.x, 0, b.y))  # right
+	_fence(Vector3(a.x, 0, b.y), Vector3(-gate_edge, 0, b.y))  # front, left of the gate
+	_fence(Vector3(gate_edge, 0, b.y), Vector3(b.x, 0, b.y))   # front, right
 
 
 func _fence(from: Vector3, to: Vector3) -> void:
@@ -131,7 +131,7 @@ func _fence(from: Vector3, to: Vector3) -> void:
 	var count := maxi(ceili(length / 2.2), 1)
 	for i in count + 1:
 		var p := from.lerp(to, float(i) / count)
-		# Un seul poteau dans les coins (deux poteaux au même endroit scintilleraient)
+		# A single post in the corners (two posts in the same place would flicker)
 		var key := Vector2i(roundi(p.x * 10.0), roundi(p.z * 10.0))
 		if _posts.has(key):
 			continue
@@ -149,7 +149,7 @@ func _build_gate() -> void:
 	var brick := Props.mat(Color(0.55, 0.22, 0.16), 0.95)
 	var stone := Props.mat(Color(0.75, 0.75, 0.78), 0.9)
 	var snow := Props.mat(Props.SNOW, 1.0)
-	# Deux piliers en briques
+	# Two brick pillars
 	for side in [-1, 1]:
 		var x: float = side * PILLAR_X
 		Props.box(self, Vector3(0.5, 2.6, 0.5), Vector3(x, 1.3, Z), brick)
@@ -157,13 +157,13 @@ func _build_gate() -> void:
 		Props.box(self, Vector3(0.58, 0.09, 0.58), Vector3(x, 2.755, Z), snow)
 		Props.solid_box(self, Vector3(0.5, 2.8, 0.5), Vector3(x, 1.4, Z))
 		Props.box(self, Vector3(0.1, 0.3, 0.05), Vector3(side * 1.7, 2.88, Z), Props.mat(Props.WOOD_DARK))
-		# Petite couronne sur chaque pilier
+		# A small wreath on each pillar
 		Props.wreath(self, Vector3(x, 2.1, Z + 0.25), Vector3.BACK, 0.35)
-	# L'enseigne au-dessus du portail
+	# The sign above the gate
 	Props.box(self, Vector3(3.9, 0.45, 0.08), Vector3(0, 3.2, Z), Props.mat(Props.WOOD, 0.8))
 	Props.box(self, Vector3(3.94, 0.06, 0.12), Vector3(0, 3.44, Z), snow)
 	var board_text := Label3D.new()
-	board_text.text = "USINE DU PÈRE NOËL"
+	board_text.text = "SANTA'S WAREHOUSE"
 	board_text.font_size = 64
 	board_text.pixel_size = 0.004
 	board_text.outline_size = 12
@@ -172,22 +172,22 @@ func _build_gate() -> void:
 	board_text.double_sided = false
 	board_text.position = Vector3(0, 3.2, Z + 0.05)
 	add_child(board_text)
-	# Les deux battants
+	# The two leaves
 	_leaves.append(_build_leaf(-1))
 	_leaves.append(_build_leaf(1))
 
 
-## Un battant en fer forgé. side = -1 : battant de gauche (charnière à x = -1.55).
+## A wrought-iron leaf. side = -1: the left leaf (hinge at x = -1.55).
 func _build_leaf(side: int) -> Node3D:
 	var pivot := Props.group(self, Vector3(side * HALF_OPENING, 0, Z))
-	var dir := -side  # le battant part de la charnière vers le milieu
+	var dir := -side  # the leaf goes from its hinge toward the middle
 	var length := HALF_OPENING - 0.02
 	var iron := Props.mat(Color(0.08, 0.08, 0.1), 0.5, 0.6)
 	var gold := Props.mat(Props.GOLD, 0.3, 0.8)
 	for y in [0.2, 1.05, 1.95]:
-		# (3 cm de jeu côté charnière : en tournant, le battant ne rentre pas dans le pilier)
+		# (3 cm of play on the hinge side: while turning, the leaf never goes into the pillar)
 		Props.box(pivot, Vector3(length - 0.03, 0.06, 0.05), Vector3(dir * (length + 0.03) / 2.0, y, 0), iron)
-	# Des barreaux de plus en plus hauts vers le milieu : les deux battants font un arc
+	# Bars higher and higher toward the middle: together the two leaves make an arch
 	var n := 10
 	for i in n:
 		var t := float(i) / (n - 1)
@@ -195,13 +195,13 @@ func _build_leaf(side: int) -> Node3D:
 		var top := 1.95 + 0.35 * sin(t * PI / 2.0)
 		Props.cylinder(pivot, 0.022, 0.022, top - 0.1, Vector3(x, (top + 0.1) / 2.0, 0), iron, Vector3.ZERO, 8)
 		Props.sphere(pivot, 0.04, Vector3(x, top, 0), gold)
-	# L'anneau doré est soudé DEVANT les barreaux (pas au travers)
+	# The golden ring is welded IN FRONT of the bars (not through them)
 	Props.torus(pivot, 0.2, 0.26, Vector3(dir * length / 2.0, 1.5, 0.052), gold, Vector3(90, 0, 0))
 	Props.solid_box(pivot, Vector3(length, 2.3, 0.12), Vector3(dir * length / 2.0, 1.15, 0))
 	return pivot
 
 
-## Le boîtier à code, sur le pilier de droite. L'écran est rouge, puis vert.
+## The code keypad, on the right pillar. Its screen is red, then green.
 func _build_keypad() -> void:
 	var g := Props.group(self, KEYPAD_POS)
 	Props.box(g, Vector3(0.22, 0.32, 0.06), Vector3.ZERO, Props.mat(Color(0.15, 0.15, 0.17), 0.4, 0.6))
@@ -212,7 +212,7 @@ func _build_keypad() -> void:
 		for col in 3:
 			Props.box(g, Vector3(0.04, 0.03, 0.012), Vector3(-0.05 + col * 0.05, 0.03 - row * 0.045, 0.035), key_mat)
 	var label := Label3D.new()
-	label.text = "CODE ?"
+	label.text = "CODE?"
 	label.font_size = 32
 	label.pixel_size = 0.003
 	label.outline_size = 6
@@ -221,9 +221,9 @@ func _build_keypad() -> void:
 	g.add_child(label)
 
 
-## Le tapis « BIENVENUE » posé devant le portail... et le papier caché dessous.
+## The "WELCOME" mat in front of the gate... and the paper hidden under it.
 func _build_mat() -> void:
-	# Le papier est posé sur la route (dessus à y = 0.02), le tapis le recouvre entièrement.
+	# The paper lies on the road (its top at y = 0.02), the mat covers it entirely.
 	var note := Props.group(self, MAT_POS)
 	Props.box(note, Vector3(0.56, 0.006, 0.4), Vector3(0, 0.024, 0), Props.mat(Color(0.95, 0.92, 0.82), 1.0))
 	var spaced := ""
@@ -236,14 +236,14 @@ func _build_mat() -> void:
 	text.outline_size = 0
 	text.modulate = Color(0.6, 0.05, 0.05)
 	text.double_sided = false
-	text.rotation_degrees = Vector3(-90, 0, 0)  # posé à plat, lisible en arrivant de la route
+	text.rotation_degrees = Vector3(-90, 0, 0)  # lying flat, readable when coming from the road
 	text.position = Vector3(0, 0.032, 0)
 	note.add_child(text)
 
 	_mat = Props.group(self, MAT_POS)
 	Props.box(_mat, MAT_SIZE, Vector3(0, 0.02 + MAT_SIZE.y / 2.0, 0), Props.mat(Color(0.45, 0.12, 0.1), 1.0))
 	var welcome := Label3D.new()
-	welcome.text = "BIENVENUE"
+	welcome.text = "WELCOME"
 	welcome.font_size = 48
 	welcome.pixel_size = 0.004
 	welcome.outline_size = 0
@@ -254,8 +254,8 @@ func _build_mat() -> void:
 	_mat.add_child(welcome)
 
 
-## Une guirlande d'ampoules sous la barre du haut de la clôture, devant la cour,
-## et un panneau cloué sur la clôture.
+## A string of bulbs under the top rail of the fence, at the front of the yard,
+## and a sign nailed to the fence.
 func _build_lights() -> void:
 	for c in [Color.RED, Color.GREEN, Color.GOLD, Color.DODGER_BLUE]:
 		_lights.append(Props.glow(c, 2.5, true))
@@ -266,16 +266,16 @@ func _build_lights() -> void:
 		var to: float = side * YARD_MAX.x
 		var count := maxi(ceili(absf(to - from) / 2.2), 1)
 		for i in count:
-			# Entre deux poteaux seulement (jamais dans un poteau)
+			# Only between two posts (never inside a post)
 			for f in [0.25, 0.5, 0.75]:
 				var x := lerpf(from, to, (i + f) / count)
 				Props.sphere(self, 0.035, Vector3(x, 1.16, Z), _lights[k % _lights.size()])
 				k += 1
-	# « DÉFENSE D'ENTRER SANS CODE », cloué devant les barres
-	var board_pos := Vector3(-5.0, 0.85, Z + 0.041)  # sous les ampoules
+	# "NO ENTRY WITHOUT CODE", nailed in front of the rails
+	var board_pos := Vector3(-5.0, 0.85, Z + 0.041)  # under the bulbs
 	Props.box(self, Vector3(0.9, 0.4, 0.03), board_pos, Props.mat(Props.WOOD, 0.9))
 	var warning := Label3D.new()
-	warning.text = "DÉFENSE D'ENTRER\nSANS CODE"
+	warning.text = "NO ENTRY\nWITHOUT CODE"
 	warning.font_size = 36
 	warning.pixel_size = 0.003
 	warning.outline_size = 0
@@ -285,13 +285,13 @@ func _build_lights() -> void:
 	add_child(warning)
 
 
-## Une caméra de surveillance sur le pilier de gauche. Elle suit le lutin...
+## A security camera on the left pillar. It follows the elf...
 func _build_camera() -> void:
 	var metal := Props.mat(Color(0.75, 0.76, 0.78), 0.4, 0.6)
-	var outer := -PILLAR_X - 0.25  # face extérieure du pilier de gauche
+	var outer := -PILLAR_X - 0.25  # outer face of the left pillar
 	var mount := Vector3(outer - 0.32, 2.3, Z)
 	Props.limb(self, Vector3(outer, 2.3, Z), mount, 0.02, metal)
-	_cam_pivot = Props.group(self, mount, 180.0)  # au repos, elle regarde la route
+	_cam_pivot = Props.group(self, mount, 180.0)  # at rest, it looks at the road
 	Props.sphere(_cam_pivot, 0.04, Vector3.ZERO, metal)
 	_cam_tilt = Props.group(_cam_pivot, Vector3.ZERO)
 	_cam_tilt.rotation.x = -0.25
@@ -302,26 +302,26 @@ func _build_camera() -> void:
 	Props.sphere(_cam_tilt, 0.012, Vector3(0.045, -0.055, -0.222), _cam_led)
 
 
-## La cabane du gardien, dans la cour, à droite du portail. Fenêtre allumée...
+## The guard's hut, in the yard, on the right of the gate. Its window is lit...
 func _build_booth() -> void:
 	var g := Props.group(self, BOOTH_POS)
 	var wood := Props.mat(Color(0.42, 0.14, 0.1), 0.85)
 	Props.box(g, Vector3(1.8, 2.2, 1.8), Vector3(0, 1.1, 0), wood)
 	Props.box(g, Vector3(2.1, 0.12, 2.1), Vector3(0, 2.26, 0), Props.mat(Props.WOOD_DARK, 0.8))
 	Props.box(g, Vector3(2.0, 0.1, 2.0), Vector3(0, 2.37, 0), Props.mat(Props.SNOW, 1.0))
-	# La fenêtre (face à la route) et son cadre
+	# The window (facing the road) and its frame
 	Props.box(g, Vector3(1.02, 0.72, 0.02), Vector3(0, 1.4, 0.905), Props.mat(Color(0.95, 0.93, 0.88), 0.6))
 	Props.box(g, Vector3(0.9, 0.6, 0.02), Vector3(0, 1.4, 0.92), Props.glow(Color(1.0, 0.8, 0.45), 1.6))
-	# Une silhouette derrière la vitre (on ne la voit que de loin)
+	# A silhouette behind the glass (only seen from far away)
 	_guard = Props.group(g, Vector3(0.1, 0, 0.937))
 	var shadow := Props.mat(Color(0.03, 0.02, 0.02), 1.0)
 	Props.sphere(_guard, 0.11, Vector3(0, 1.43, 0), shadow, Vector3(1.0, 1.2, 0.05))
 	Props.sphere(_guard, 0.22, Vector3(0, 1.2, 0), shadow, Vector3(1.0, 0.45, 0.03))
-	# La porte (côté chemin) et l'enseigne
+	# The door (path side) and the sign
 	Props.box(g, Vector3(0.02, 1.8, 0.8), Vector3(-0.91, 0.9, 0.2), Props.mat(Props.WOOD_DARK, 0.7))
 	Props.sphere(g, 0.03, Vector3(-0.935, 0.95, 0.5), Props.mat(Props.GOLD, 0.3, 0.8))
 	var booth_sign := Label3D.new()
-	booth_sign.text = "GARDIEN"
+	booth_sign.text = "GUARD"
 	booth_sign.font_size = 40
 	booth_sign.pixel_size = 0.004
 	booth_sign.outline_size = 8
@@ -344,19 +344,19 @@ func _build_booth() -> void:
 func _process(delta: float) -> void:
 	_time += delta
 	var dread := GameState.dread()
-	# La guirlande clignote (et vire au rouge quand le Père Noël devient bizarre)
+	# The lights blink (and turn red when Santa starts acting strange)
 	for i in _lights.size():
 		var on := fmod(_time * 1.3 + i * 0.5, 2.0) > 0.6
 		_lights[i].emission = Color(0.8, 0, 0) if dread > 0.5 else _light_colors[i]
 		_lights[i].emission_energy_multiplier = 2.5 if on else 0.3
-	# Le voyant de la caméra clignote
+	# The camera's light blinks
 	_cam_led.emission_energy_multiplier = 3.0 if fmod(_time, 1.2) < 0.15 else 0.2
-	# La lumière de la cabane vacille parfois
+	# The hut's light flickers now and then
 	_booth_light.light_energy = 0.9 if fmod(_time, 7.3) > 0.25 else 0.25 + randf() * 0.4
 	if watch_target == null or not is_instance_valid(watch_target):
 		return
 	var eye := watch_target.global_position
-	# La caméra tourne lentement pour suivre le lutin (sans se retourner contre le pilier)
+	# The camera slowly turns to follow the elf (without turning back into the pillar)
 	var dir := eye - _cam_pivot.global_position
 	var yaw := wrapf(atan2(-dir.x, -dir.z) - PI, -PI, PI)
 	yaw = PI + clampf(yaw, -1.2, 1.2)
@@ -364,5 +364,5 @@ func _process(delta: float) -> void:
 	_cam_pivot.rotation.y = lerp_angle(_cam_pivot.rotation.y, yaw, w)
 	var pitch := clampf(atan2(dir.y, Vector2(dir.x, dir.z).length()), -0.45, 0.1)
 	_cam_tilt.rotation.x = lerpf(_cam_tilt.rotation.x, pitch, w)
-	# Le gardien à la fenêtre : il est là quand on est loin... plus quand on s'approche.
+	# The guard at the window: there when the elf is far away... gone when they come closer.
 	_guard.visible = eye.distance_to(BOOTH_POS + Vector3(0, 1.4, 0)) > 7.0

@@ -1,13 +1,13 @@
 extends Node
-## État global du jeu : argent, tailles de cubes débloquées, nombre de livraisons.
-## Sauvegardé automatiquement dans user://save.cfg
+## Global game state: money, unlocked cube sizes, number of deliveries.
+## Saved automatically to user://save.cfg
 
 signal money_changed(amount: int)
 signal sizes_changed
 
 const SAVE_PATH := "user://save.cfg"
 
-## Taille du cube -> [récompense, prix pour débloquer]
+## Cube size -> [reward, price to unlock]
 const CUBES := {
 	2: {"reward": 10, "price": 0},
 	3: {"reward": 50, "price": 30},
@@ -15,26 +15,26 @@ const CUBES := {
 	5: {"reward": 1000, "price": 600},
 }
 
-## Les lettres du Père Noël deviennent de plus en plus inquiétantes...
+## Santa's letters get more and more unsettling...
 const LETTERS := [
-	"Merci petit lutin ! Ho ho ho !",
-	"Excellent travail. Les enfants seront ravis.",
-	"Merci. Continue.",
-	"Encore. Il m'en faut encore.",
-	"Les autres lutins ne travaillent plus aussi bien que toi.",
-	"Pourquoi t'arrêtes-tu ? Je te regarde.",
-	"PLUS GRAND. LES CUBES DOIVENT ÊTRE PLUS GRANDS.",
-	"Tu as entendu les clochettes sur le toit ? Moi aussi.",
-	"Ne te retourne pas. Résous.",
-	"Merci... merci... merci... merci... merci...",
+	"Thank you, little elf! Ho ho ho!",
+	"Excellent work. The children will be delighted.",
+	"Thank you. Keep going.",
+	"More. I need more.",
+	"The other elves don't work as well as you anymore.",
+	"Why are you stopping? I'm watching you.",
+	"BIGGER. THE CUBES MUST BE BIGGER.",
+	"Did you hear the bells on the roof? So did I.",
+	"Don't turn around. Solve.",
+	"Thank you... thank you... thank you... thank you... thank you...",
 ]
 
 var money: int = 0
 var unlocked_sizes: Array = [2]
 var deliveries: int = 0
-## La première arrivée en voiture a eu lieu
+## The first arrival by car has happened
 var arrived := false
-## Le portail de l'usine a été ouvert avec le code
+## The warehouse gate has been opened with the code
 var gate_open := false
 
 
@@ -69,7 +69,7 @@ func add_money(amount: int) -> void:
 	money_changed.emit(money)
 
 
-## Appelé quand un cube résolu est envoyé. Renvoie la lettre du Père Noël.
+## Called when a solved cube is sent. Returns Santa's letter.
 func deliver(size: int) -> String:
 	add_money(reward_for(size))
 	var letter: String = LETTERS[mini(deliveries, LETTERS.size() - 1)]
@@ -89,7 +89,7 @@ func mark_gate_open() -> void:
 	save_game()
 
 
-## De 0 (tout va bien) à 1 (cauchemar). Monte avec les livraisons.
+## From 0 (all is well) to 1 (nightmare). Rises with the deliveries.
 func dread() -> float:
 	return clampf(float(deliveries) / float(LETTERS.size()), 0.0, 1.0)
 
@@ -108,7 +108,7 @@ func load_game() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(SAVE_PATH) != OK:
 		return
-	# On vérifie ce qu'on lit : une sauvegarde abîmée ne doit pas planter le jeu.
+	# Check what is read: a damaged save must not crash the game.
 	money = _read_int(cfg, "money")
 	deliveries = _read_int(cfg, "deliveries")
 	var sizes: Array = [2]

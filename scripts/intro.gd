@@ -1,8 +1,8 @@
 extends Control
-## Cinématique d'introduction. Appuie sur Entrée pour la passer.
+## The intro cutscene. Press Enter to skip it.
 ##
-## Tout est dessiné en code (enveloppe, lettre, cube, pôle Nord) et animé par
-## une seule « timeline » (un Tween qui enchaîne les étapes).
+## Everything is drawn in code (envelope, letter, cube, North Pole) and animated by
+## a single "timeline" (one Tween that chains the steps).
 
 const NEXT_SCENE := "res://scenes/main.tscn"
 const LINES := [
@@ -12,7 +12,7 @@ const LINES := [
 	"But remember...",
 ]
 const FINAL_WORDS := ["santa...", "like...", "clever...", "kid..."]
-const TYPE_SPEED := 0.045  ## secondes par lettre
+const TYPE_SPEED := 0.045  ## seconds per letter
 
 const PAPER := Color(0.96, 0.93, 0.85)
 const ENVELOPE := Color(0.93, 0.87, 0.72)
@@ -25,15 +25,15 @@ const CUBE_COLORS := [
 	Color(1.0, 0.85, 0.1), Color(1.0, 0.5, 0.05), Color(0.1, 0.65, 0.2),
 ]
 
-# --- État du dessin, animé par la timeline ---
+# --- What is drawn, animated by the timeline ---
 var envelope_alpha := 0.0
-var flap := 0.0          ## 0 = fermée, 1 = ouverte
-var letter_out := 0.0    ## 0 = dans l'enveloppe, 1 = sortie
-var letter_drop := 0.0   ## 1 = lettre redescendue au centre
+var flap := 0.0          ## 0 = closed, 1 = open
+var letter_out := 0.0    ## 0 = in the envelope, 1 = out
+var letter_drop := 0.0   ## 1 = the letter came back down to the middle
 var letter_alpha := 0.0
-var stamp := 0.0         ## le tampon « HIRED »
+var stamp := 0.0         ## the "HIRED" stamp
 var cube_alpha := 0.0
-var cube_solve := 0.0    ## 0 = mélangé, 1 = résolu
+var cube_solve := 0.0    ## 0 = scrambled, 1 = solved
 var pole_alpha := 0.0
 var shake := 0.0
 
@@ -61,7 +61,7 @@ func _ready() -> void:
 	_build_timeline()
 
 
-# --- Construction -------------------------------------------------------------
+# --- Building -----------------------------------------------------------------
 
 func _build_nodes() -> void:
 	var screen := get_viewport_rect().size
@@ -115,7 +115,7 @@ func _build_nodes() -> void:
 	hint.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	hint.offset_right = -20
 	hint.offset_bottom = -16
-	hint.text = "Entrée : passer"
+	hint.text = "Enter: skip"
 	add_child(hint)
 
 	fade = ColorRect.new()
@@ -141,7 +141,7 @@ func _make_label(font_size: int, color: Color, outline: int) -> Label:
 	return l
 
 
-## Un petit flocon rond et flou.
+## A small, round, blurry snowflake.
 func _flake_texture() -> ImageTexture:
 	var img := Image.create(16, 16, false, Image.FORMAT_RGBA8)
 	for x in 16:
@@ -159,18 +159,18 @@ func _prepare_cube() -> void:
 		_thresholds.append(rng.randf_range(0.05, 0.95))
 
 
-# --- La timeline --------------------------------------------------------------
+# --- The timeline -------------------------------------------------------------
 
 func _build_timeline() -> void:
 	timeline = create_tween()
 	timeline.tween_property(fade, "color:a", 0.0, 1.2)
 
-	# 1. Une lettre arrive
+	# 1. A letter arrives
 	timeline.tween_property(self, "envelope_alpha", 1.0, 1.0)
 	timeline.parallel().tween_property(self, "letter_alpha", 1.0, 1.0)
 	_type(LINES[0], 1.8)
 
-	# 2. On l'ouvre : embauché !
+	# 2. It is opened: hired!
 	timeline.tween_property(self, "flap", 1.0, 0.6)
 	timeline.tween_property(self, "letter_out", 1.0, 1.0).set_trans(Tween.TRANS_SINE)
 	timeline.tween_property(self, "envelope_alpha", 0.0, 0.6)
@@ -180,7 +180,7 @@ func _build_timeline() -> void:
 	timeline.tween_callback(_shake.bind(0.4))
 	_type(LINES[1], 1.8)
 
-	# 3. Direction le pôle Nord
+	# 3. Off to the North Pole
 	timeline.tween_property(self, "letter_alpha", 0.0, 0.7)
 	timeline.tween_property(self, "cube_alpha", 1.0, 0.8)
 	timeline.parallel().tween_property(self, "pole_alpha", 1.0, 0.8)
@@ -189,7 +189,7 @@ func _build_timeline() -> void:
 	timeline.tween_callback(Sound.play.bind("solved", -6.0, 1.0))
 	timeline.tween_interval(1.2)
 
-	# 4. Mais souviens-toi...
+	# 4. But remember...
 	timeline.tween_callback(Sound.stop_music.bind(2.0))
 	timeline.tween_property(dark, "color:a", 0.85, 2.0)
 	timeline.parallel().tween_property(snow, "speed_scale", 0.15, 2.0)
@@ -208,7 +208,7 @@ func _build_timeline() -> void:
 	timeline.tween_callback(_finish)
 
 
-## Ajoute à la timeline : afficher une phrase lettre par lettre, puis attendre.
+## Adds to the timeline: show a sentence letter by letter, then wait.
 func _type(text: String, hold: float) -> void:
 	timeline.tween_callback(_show_line.bind(text))
 	timeline.tween_property(line_label, "visible_ratio", 1.0, text.length() * TYPE_SPEED).from(0.0)
@@ -251,20 +251,20 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
-	# Bruit de machine à écrire pour chaque lettre qui apparaît
+	# A typewriter sound for each letter that appears
 	var chars := line_label.visible_characters
 	if chars > _last_chars:
 		if line_label.text.substr(chars - 1, 1) != " ":
 			Sound.play("type", -14.0, randf_range(0.9, 1.2))
 		_last_chars = chars
-	# Tremblement de l'écran
+	# The screen shakes
 	shake = maxf(shake - delta * 2.5, 0.0)
 	stage.position = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake * 14.0
 	big_label.modulate.a = 1.0 if shake < 0.3 or randf() > 0.25 else 0.4
 	art.queue_redraw()
 
 
-# --- Dessin -------------------------------------------------------------------
+# --- Drawing ------------------------------------------------------------------
 
 func _draw_art() -> void:
 	var s := art.size
@@ -296,18 +296,18 @@ func _draw_envelope_and_letter(c: Vector2) -> void:
 	var r := c.x + 190.0
 	var t := c.y - 120.0
 	var b := c.y + 120.0
-	# Le fond de l'enveloppe
+	# The back of the envelope
 	art.draw_rect(Rect2(l, t, 380, 240), _a(ENVELOPE_BACK, ea))
-	# Rabat ouvert : derrière la lettre
+	# The open flap: behind the letter
 	if flap > 0.5:
 		var tip := Vector2(c.x, t - 130.0 * (flap * 2.0 - 1.0))
 		art.draw_colored_polygon(PackedVector2Array([Vector2(l, t), Vector2(r, t), tip]), _a(FLAP, ea))
 	_draw_letter(c)
-	# La poche avant (avec l'encoche en V)
+	# The front pocket (with the V-shaped notch)
 	var front := PackedVector2Array([Vector2(l, t), Vector2(c.x, c.y + 10), Vector2(r, t), Vector2(r, b), Vector2(l, b)])
 	art.draw_colored_polygon(front, _a(ENVELOPE, ea))
 	art.draw_polyline(PackedVector2Array([Vector2(l, b), Vector2(c.x, c.y + 10), Vector2(r, b)]), _a(ENVELOPE_BACK, ea), 2.0)
-	# Rabat fermé : devant, avec le cachet de cire
+	# The closed flap: in front, with the wax seal
 	if flap <= 0.5:
 		var tip := Vector2(c.x, t + 130.0 * (1.0 - flap * 2.0))
 		art.draw_colored_polygon(PackedVector2Array([Vector2(l, t), Vector2(r, t), tip]), _a(FLAP, ea))
@@ -324,9 +324,9 @@ func _draw_letter(c: Vector2) -> void:
 	var x := rect.position.x + 20
 	var w := rect.size.x - 40
 	var y := rect.position.y + 40
-	art.draw_string(font, Vector2(x, y), "NORTH POLE WORKSHOP", HORIZONTAL_ALIGNMENT_CENTER, w, 20, _a(STAMP_RED, la))
+	art.draw_string(font, Vector2(x, y), "NORTH POLE WAREHOUSE", HORIZONTAL_ALIGNMENT_CENTER, w, 20, _a(STAMP_RED, la))
 	var lines := ["Dear applicant,", "", "We are pleased to inform you", "that you have been hired as a",
-		"CUBE ELF.", "", "Report to the workshop at once."]
+		"CUBE ELF.", "", "Report to the warehouse at once."]
 	for i in lines.size():
 		art.draw_string(font, Vector2(x, y + 36 + i * 22), lines[i], HORIZONTAL_ALIGNMENT_LEFT, w, 15, _a(INK, la))
 	art.draw_string(font, Vector2(x, rect.end.y - 24), "- S.", HORIZONTAL_ALIGNMENT_RIGHT, w, 18, _a(INK, la))
@@ -341,7 +341,7 @@ func _draw_stamp(center: Vector2) -> void:
 	art.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
-## Un Rubik's cube en perspective isométrique qui se résout petit à petit.
+## A Rubik's cube in isometric perspective, solving itself bit by bit.
 func _draw_cube(cc: Vector2, cube_size: float) -> void:
 	var k := 0.866 * cube_size
 	var top := cc + Vector2(0, -cube_size)
@@ -352,7 +352,7 @@ func _draw_cube(cc: Vector2, cube_size: float) -> void:
 	var ul := cc + Vector2(-k, -cube_size * 0.5)
 	var hexagon := PackedVector2Array([top, ur, lr, bottom, ll, ul])
 	art.draw_colored_polygon(hexagon, _a(Color(0.05, 0.05, 0.06), cube_alpha))
-	# Chaque face : origine + 2 côtés, couleur une fois résolue, ombrage
+	# Each face: origin + 2 sides, colour once solved, shading
 	var faces := [[ul, top - ul, cc - ul, 0, 1.0], [ul, cc - ul, ll - ul, 1, 0.82], [cc, ur - cc, bottom - cc, 2, 0.66]]
 	for f in faces:
 		var origin: Vector2 = f[0]
@@ -375,7 +375,7 @@ func _draw_cube(cc: Vector2, cube_size: float) -> void:
 				art.draw_colored_polygon(quad, _a(col, cube_alpha))
 
 
-## Le poteau du pôle Nord (rayé rouge et blanc) avec sa pancarte.
+## The North Pole post (red and white stripes) with its sign.
 func _draw_pole(base: Vector2) -> void:
 	var pa := pole_alpha
 	var height := 300.0

@@ -1,5 +1,5 @@
 class_name UIStyle
-## Petits outils pour garder le même style partout (boutons rouge et or de Noël).
+## Small helpers to keep the same style everywhere (Christmas red and gold buttons).
 
 const RED := Color(0.62, 0.1, 0.12)
 const RED_HOVER := Color(0.78, 0.16, 0.16)
@@ -18,7 +18,7 @@ static func box(bg: Color, border := GOLD, border_width := 2, radius := 10) -> S
 	return s
 
 
-## sound : le bruitage joué quand on clique ("" pour aucun).
+## sound: the sound effect played on click ("" for none).
 static func button(text: String, font_size := 26, min_size := Vector2(280, 56), sound := "click") -> Button:
 	var b := Button.new()
 	b.text = text
