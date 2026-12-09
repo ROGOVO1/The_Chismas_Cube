@@ -19,6 +19,7 @@ enum Mode { WALK, SOLVE, CUTSCENE, KEYPAD, TERMINAL }
 enum Station { EMPTY, INCOMING, READY, OUTGOING, SCRAPPING }
 
 const SCRAMBLE_MOVES := {2: 10, 3: 20, 4: 35, 5: 50}
+const EASY_SCRAMBLE_MOVES := {2: 3, 3: 4, 4: 5, 5: 6}  ## Easy mode: only a few turns
 const DRAG_THRESHOLD := 12.0
 const CUBIE_SIZE := 0.25          ## Size of a cubie, in metres
 const CUBE_LAYER := 2             ## Collision layer of the cube (see rubik_cube.gd)
@@ -79,6 +80,7 @@ var hint_label: Label
 var solve_ui: Control
 var status_label: Label
 var send_button: Button
+var hint_button: Button  ## (easy mode only)
 var letter_panel: PanelContainer
 var letter_label: Label
 var pause_root: Control
@@ -326,12 +328,16 @@ func _build_cube(size: int) -> void:
 	cube.rotation = Vector3.ZERO
 	cube.scale = Vector3.ONE * CUBIE_SIZE
 	cube.build(size)
-	cube.scramble(SCRAMBLE_MOVES[size])
+	cube.scramble((EASY_SCRAMBLE_MOVES if GameState.easy else SCRAMBLE_MOVES)[size])
 	cube.set_corruption(GameState.dread())
 	cube_home = Warehouse.STATION_TOP + Vector3(0, HOVER + _cube_width() / 2.0, 0)
 	distance = _default_distance()
 	send_button.disabled = true
-	_set_status("Solve the %dx%d cube (reward: %d gold)" % [size, size, GameState.reward_for(size)])
+	var text := "Solve the %dx%d cube (reward: %d gold)" % [size, size, GameState.reward_for(size)]
+	if GameState.easy:
+		text += "\nIt was only turned %d times. Stuck? Hint (H): it turns one move back." \
+			% EASY_SCRAMBLE_MOVES[size]
+	_set_status(text)
 
 
 func _on_cube_solved() -> void:
@@ -526,6 +532,9 @@ func _find_interaction() -> Dictionary:
 		return {"text": "talk to the elf", "do": _talk_to.bind(elf)}
 	if station == Station.EMPTY and _aims_at(Warehouse.STATION_TOP + Vector3(0, 0.3, 0), 0.6):
 		return {"text": "Empty station: order a cube at the terminal"}
+	var outdoors := outside.interaction(player)
+	if not outdoors.is_empty():
+		return outdoors
 	return gate.interaction(player)
 
 
@@ -709,6 +718,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		var key := event as InputEventKey
 		if key.keycode == KEY_Z and key.is_command_or_control_pressed():
 			cube.undo()
+		elif key.physical_keycode == KEY_H and GameState.easy:
+			_give_hint()
 		elif key.physical_keycode == KEY_QUOTELEFT or key.keycode == KEY_QUOTELEFT:
 			# The ` key (top left, under Esc)
 			cube.debug_solve()
@@ -742,6 +753,12 @@ func _teleport(to: Transform3D) -> void:
 	player.global_transform = to
 	player.velocity = Vector3.ZERO
 	_inside = 1.0 if player.is_inside() else 0.0  # (there at once: no fade)
+
+
+## Easy mode: the cube turns one move back toward solved by itself.
+func _give_hint() -> void:
+	if station == Station.READY and GameState.easy and not cube.is_solved():
+		cube.hint()
 
 
 func _start_drag(screen_pos: Vector2) -> void:
@@ -895,6 +912,11 @@ func _build_solve_ui(root: Control) -> void:
 
 	status_label = _label("", 22, Color.WHITE)
 	vbox.add_child(status_label)
+	hint_button = UIStyle.button("Hint (H)", 20, Vector2(160, 48))
+	hint_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	hint_button.pressed.connect(_give_hint)
+	hint_button.visible = GameState.easy
+	vbox.add_child(hint_button)
 	var bottom := HBoxContainer.new()
 	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bottom.add_theme_constant_override("separation", 12)
@@ -907,7 +929,8 @@ func _build_solve_ui(root: Control) -> void:
 	bottom.add_child(leave)
 	bottom.add_child(_label(
 		"Left click + drag on the cube: turn a slice   |   Right click (or drag beside it): orbit\n" +
-		"Wheel: zoom   |   Ctrl+Z: undo   |   Esc: pause   |   `: solve (debug)", 14, Color.WHITE))
+		"Wheel: zoom   |   Ctrl+Z: undo   |   %sEsc: pause   |   `: solve (debug)"
+		% ("H: hint   |   " if GameState.easy else ""), 14, Color.WHITE))
 
 
 func _build_pause_menu() -> void:

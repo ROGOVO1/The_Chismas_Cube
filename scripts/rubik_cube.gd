@@ -215,6 +215,16 @@ func undo() -> void:
 	queue_move(m[0], m[1], -m[2], false)
 
 
+## Easy mode's hint: turns the cube one move back toward solved (the last move still on
+## it is undone, the player's or the scramble's). Again and again, it solves the cube.
+func hint() -> void:
+	if has_pending_moves() or history.is_empty():
+		return
+	var m: Array = history.pop_back()
+	scramble_length = mini(scramble_length, history.size())  # (Ctrl+Z stops there now)
+	queue_move(m[0], m[1], -m[2], false)
+
+
 ## Debug tool: undoes every move, the scramble included.
 func debug_solve() -> void:
 	_queue.clear()

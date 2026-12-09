@@ -366,8 +366,9 @@ static func wreath(parent: Node3D, pos: Vector3, facing: Vector3, size := 1.0) -
 		sphere(parent, 0.035 * size, p, glow(Color(0.9, 0.05, 0.05), 0.6))
 
 
-## A snowman.
-static func snowman(parent: Node3D, pos: Vector3, rot_y := 0.0, size := 1.0) -> Node3D:
+## A snowman. Returns {"node", "carrot"}: its carrot nose (on its own, so that it can
+## fall: see Outside).
+static func snowman(parent: Node3D, pos: Vector3, rot_y := 0.0, size := 1.0) -> Dictionary:
 	var g := group(parent, pos, rot_y)
 	g.scale = Vector3.ONE * size
 	var snow := mat(SNOW, 1.0)
@@ -377,7 +378,8 @@ static func snowman(parent: Node3D, pos: Vector3, rot_y := 0.0, size := 1.0) -> 
 	sphere(g, 0.3, Vector3(0, 1.92, 0), snow)
 	for x in [-0.1, 0.1]:
 		sphere(g, 0.04, Vector3(x, 2.0, 0.27), coal)
-	cylinder(g, 0.0, 0.045, 0.3, Vector3(0, 1.92, 0.42), mat(Color(1, 0.5, 0.1)), Vector3(90, 0, 0))
+	var carrot := Optimize.keep(cylinder(g, 0.0, 0.045, 0.3, Vector3(0, 1.92, 0.42), mat(Color(1, 0.5, 0.1)),
+		Vector3(90, 0, 0)))  # (its tip toward +Z)
 	# Buttons resting on the surface of the middle ball
 	for i in 3:
 		var dy := 0.15 - i * 0.15
@@ -396,7 +398,7 @@ static func snowman(parent: Node3D, pos: Vector3, rot_y := 0.0, size := 1.0) -> 
 	for side in [-1, 1]:
 		cylinder(g, 0.02, 0.03, 0.8, Vector3(side * 0.65, 1.45, 0), mat(WOOD_DARK), Vector3(0, 0, -side * 60))
 	solid_cylinder(g, 0.6, 2.0, Vector3(0, 1.0, 0))
-	return g
+	return {"node": g, "carrot": carrot}
 
 
 ## A red sleigh loaded with a sack of presents.

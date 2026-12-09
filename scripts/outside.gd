@@ -19,6 +19,7 @@ const SPOTS := [[Vector2(14.0, 48.0), 5.5], [Vector2(-8.5, 46.0), 2.5]]
 var follow_target: Node3D
 var snow: GPUParticles3D
 var _rocks: Array[Vector3] = []  ## (x, size, z) of each rock
+var _noses: Array[Node3D] = []   ## the snowmen's carrot noses still in place
 
 
 func _ready() -> void:
@@ -53,6 +54,39 @@ func _process(_delta: float) -> void:
 		snow.emitting = true
 
 
+## What the elf can do outside with E (see main.gd): knock a snowman's carrot nose off.
+func interaction(player: Player) -> Dictionary:
+	for nose in _noses:
+		if player.aims_at_point(nose.global_position, 0.15, 2.2):
+			return {"text": "knock the carrot nose off", "do": _drop_nose.bind(nose)}
+	return {}
+
+
+## The carrot nose falls off: flicked forward, it tumbles over the snowman's belly and
+## lands on its side in the snow, in front of it. (All in the snowman's own space: it
+## may be smaller than 1 m per unit, so its gravity is stronger there.)
+func _drop_nose(nose: Node3D) -> void:
+	_noses.erase(nose)
+	var gravity := 9.8 / nose.get_parent_node_3d().scale.y
+	var start := nose.position
+	var push := Vector3(randf_range(-0.25, 0.25), 0.6, 1.0)  # (enough to clear its belly, whatever its size)
+	var rest_y := 0.025  # lying on the side of its cone
+	var fall := (push.y + sqrt(push.y * push.y + 2.0 * gravity * (start.y - rest_y))) / gravity
+	var from := nose.rotation
+	# It nose-dives: half a turn, then lies on its side (its tip just touching the snow)
+	var to := Vector3(PI * 1.5 - 0.15, randf_range(-0.8, 0.8), 0.0)
+	var place := func(t: float) -> void:  # t: the time since it was flicked
+		nose.position = start + push * t + Vector3.DOWN * 0.5 * gravity * t * t
+		nose.rotation = from.lerp(to, t / fall)
+	var tween := create_tween()
+	tween.tween_method(place, 0.0, fall, fall)
+	tween.tween_callback(Sound.play_random.bind("step_snow", 3, -8.0))
+	# A little bounce, and it settles
+	var landed := start + push * fall + Vector3.DOWN * 0.5 * gravity * fall * fall
+	tween.tween_property(nose, "position:y", landed.y + 0.05, 0.1).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	tween.tween_property(nose, "position:y", landed.y, 0.1).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+
+
 func _build_ground() -> void:
 	Props.box(self, Vector3(AREA * 4, 0.02, AREA * 4), Vector3(0, -0.01, 0), Props.mat(Props.SNOW, 1.0))
 	Props.solid_box(self, Vector3(AREA * 4, 1.0, AREA * 4), Vector3(0, -0.5, 0))
@@ -81,8 +115,8 @@ func _build_props() -> void:
 		for x in [-2.4, 2.4]:
 			Props.lamp_post(self, Vector3(x, 0, z))
 	# Snowmen
-	Props.snowman(self, Vector3(5.5, 0, 17), -90.0)
-	Props.snowman(self, Vector3(6.7, 0, 18.4), -115.0, 0.6)
+	_noses.append(Props.snowman(self, Vector3(5.5, 0, 17), -90.0)["carrot"])
+	_noses.append(Props.snowman(self, Vector3(6.7, 0, 18.4), -115.0, 0.6)["carrot"])
 	# Santa's sleigh with presents
 	Props.sleigh(self, Vector3(-6.5, 0, 17), 20.0)
 	Props.gift_pile(self, Vector3(-6.0, 0, 20.5), 5, rng, 0.7)

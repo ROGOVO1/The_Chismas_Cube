@@ -11,7 +11,16 @@ warehouse gets darker and stranger with every delivery.
 1. Install [Godot 4.7](https://godotengine.org/download) (or newer).
 2. In Godot: **Import**, then pick the `project.godot` file.
 3. Press **F5**: the main menu opens (**Start**, **Settings**, **Quit**).
-4. **Start** plays the intro cutscene (**Enter** skips it), then the game.
+4. **Start** asks for the mode, then plays the intro cutscene (**Enter** skips it), then
+   the game:
+   - **Easy**: for people who don't know how to solve a cube. The cubes are only turned a
+     few times (3 for a 2x2, 4 for a 3x3, 5 for a 4x4, 6 for a 5x5), and the **Hint**
+     button (or **H**) turns the cube one move back toward solved: pressed again and
+     again, it solves it.
+   - **Normal**: for people who know how to solve a cube. Real scrambles (10 to 50
+     turns), no hint.
+
+   The mode is chosen each time the game starts (the gold and the cubes are kept).
 
 ## Arriving at the warehouse
 
@@ -110,6 +119,7 @@ bodies are only animated while they are on screen (every other frame when far aw
 | Orbit the cube | Right click + drag (or drag beside the cube) |
 | Zoom | Mouse wheel |
 | Undo | Ctrl+Z |
+| Hint: one move back toward solved (easy mode) | H, or the "Hint" button |
 | Leave the station | E |
 | Solve (debug) | `` ` `` (top-left key, under Esc) |
 
@@ -135,7 +145,8 @@ bodies are only animated while they are on screen (every other frame when far aw
   On the elves' side: four elf-sized workbenches, three-tier bunk beds (some taken), the
   days counted on the wall, pallets of presents, a quota board ("NO TALKING. NO STOPPING.
   NO LEAVING.") and "ELVES ONLY" painted on the floor.
-- **Outside**: it snows! A forest of snowy pine trees, snowmen, a sleigh, lamp posts,
+- **Outside**: it snows! A forest of snowy pine trees, snowmen (aim at a carrot nose and
+  press **E**: it falls off into the snow), a sleigh, lamp posts,
   Santa's mailbox, a frozen pond (with a hole in the ice), and footprints leaving the
   road... up to an abandoned elf hat.
 - **The road**: snowbanks, red and white snow poles, a "SANTA'S WAREHOUSE" sign and a

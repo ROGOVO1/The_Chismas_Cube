@@ -8,6 +8,7 @@ var cube: RubikCube
 var env: Environment
 var lamp: OmniLight3D
 var menu_box: VBoxContainer
+var mode_box: VBoxContainer  ## Start: Easy or Normal?
 var ui_root: Control
 var title: Label
 var info_label: Label
@@ -129,7 +130,7 @@ func _build_ui() -> void:
 	menu_box.add_child(spacer)
 
 	var start := UIStyle.button("Start")
-	start.pressed.connect(func(): get_tree().change_scene_to_file(GAME_SCENE))
+	start.pressed.connect(_show_modes.bind(true))
 	menu_box.add_child(start)
 
 	var settings := UIStyle.button("Settings")
@@ -143,12 +144,48 @@ func _build_ui() -> void:
 	info_label = UIStyle.label("", 18, Color(1, 1, 1, 0.85), 5)
 	menu_box.add_child(info_label)
 	_refresh_info()
+
+	# Start: first the mode (it can be changed each time the game starts)
+	mode_box = VBoxContainer.new()
+	mode_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	mode_box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	mode_box.add_theme_constant_override("separation", 10)
+	mode_box.visible = false
+	margin.add_child(mode_box)
+	mode_box.add_child(UIStyle.label("Choose your mode", 44, UIStyle.GOLD, 10))
+	_add_mode("Easy", "For people who don't know how to solve a cube", true)
+	_add_mode("Normal", "For people who know how to solve a cube", false)
+	var back := UIStyle.button("Back", 22, Vector2(200, 48))
+	back.pressed.connect(_show_modes.bind(false))
+	mode_box.add_child(back)
 	# Updated if the save is erased in the settings.
 	GameState.money_changed.connect(func(_m): _refresh_info())
 
 
+## A mode: its button (it starts the game), and who it is for below it.
+func _add_mode(title_text: String, who: String, easy: bool) -> void:
+	var spacer := Control.new()
+	spacer.custom_minimum_size.y = 8
+	mode_box.add_child(spacer)
+	var b := UIStyle.button(title_text)
+	b.pressed.connect(_start.bind(easy))
+	mode_box.add_child(b)
+	mode_box.add_child(UIStyle.label(who, 18, Color(1, 1, 1, 0.85), 5))
+
+
+func _show_modes(open: bool) -> void:
+	mode_box.visible = open
+	menu_box.visible = not open
+
+
+func _start(easy: bool) -> void:
+	GameState.set_easy(easy)
+	get_tree().change_scene_to_file(GAME_SCENE)
+
+
 func _refresh_info() -> void:
-	info_label.text = "Gold: %d   |   Cubes delivered: %d" % [GameState.money, GameState.deliveries]
+	info_label.text = "Gold: %d   |   Cubes delivered: %d   |   %s mode" % [GameState.money,
+		GameState.deliveries, "Easy" if GameState.easy else "Normal"]
 	info_label.visible = GameState.deliveries > 0 or GameState.money > 0
 
 

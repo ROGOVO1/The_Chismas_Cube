@@ -26,6 +26,17 @@ func _init() -> void:
 		for i in 4:
 			cube._do_move(0, n - 1, 1, false, false)
 		ok = _check("%dx%d 4 quarter turns" % [n, n], cube.is_solved()) and ok
+		# Easy mode's hint: a short scramble, a move of the player's, then only hints
+		cube.scramble(4)
+		cube._do_move(1, n - 1, 1, false, true)  # (the player's move: recorded)
+		var hints := 0
+		while not cube.is_solved() and hints < 20:
+			cube.hint()
+			hints += 1
+			while not cube._queue.is_empty():  # (no frames here: the moves are done at once)
+				var q: Array = cube._queue.pop_front()
+				cube._do_move(q[0], q[1], q[2], false, q[3])
+		ok = _check("%dx%d hints -> solved" % [n, n], cube.is_solved()) and ok
 		cube.free()
 	print("ALL TESTS PASSED" if ok else "FAILED")
 	quit(0 if ok else 1)

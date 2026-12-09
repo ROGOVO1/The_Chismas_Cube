@@ -36,6 +36,9 @@ var deliveries: int = 0
 var arrived := false
 ## The warehouse gate has been opened with the code
 var gate_open := false
+## Easy mode, for people who don't know how to solve a cube: short scrambles, and a
+## hint that turns the cube back one move at a time. Chosen each time the game starts.
+var easy := false
 
 
 func _ready() -> void:
@@ -78,6 +81,11 @@ func deliver(size: int) -> String:
 	return letter
 
 
+func set_easy(value: bool) -> void:
+	easy = value
+	save_game()
+
+
 func mark_arrived() -> void:
 	arrived = true
 	save_game()
@@ -101,6 +109,7 @@ func save_game() -> void:
 	cfg.set_value("game", "deliveries", deliveries)
 	cfg.set_value("game", "arrived", arrived)
 	cfg.set_value("game", "gate_open", gate_open)
+	cfg.set_value("game", "easy", easy)
 	cfg.save(SAVE_PATH)
 
 
@@ -120,6 +129,7 @@ func load_game() -> void:
 	unlocked_sizes = sizes
 	gate_open = cfg.get_value("game", "gate_open", false) == true
 	arrived = gate_open or cfg.get_value("game", "arrived", false) == true
+	easy = cfg.get_value("game", "easy", false) == true
 
 
 func _read_int(cfg: ConfigFile, key: String) -> int:
