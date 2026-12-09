@@ -517,6 +517,36 @@ def make_order():
     write_wav("order", normalize(x, 0.6))
 
 
+def make_vent():
+    """A big exhaust fan: a heavy, slow "whoom" (4 blades at 0.6 turns a second), a deep
+    rumble, the motor's drone and a loose panel that rattles once a turn (loop)."""
+    d = 5.0  # 3 turns of the fan: every frequency makes a whole number of cycles in 5 s
+    t = times(d)
+    whoom = (0.5 + 0.5 * np.sin(2 * np.pi * 2.4 * t)) ** 2  # a blade goes by 2.4 times a second
+    rumble = band(noise(d), lo=18, hi=90) * (0.55 + 0.45 * whoom)
+    air = band(noise(d), lo=120, hi=700) * (0.25 + 0.75 * whoom)
+    motor = (np.sin(2 * np.pi * 47.0 * t) + 0.7 * np.sin(2 * np.pi * 47.4 * t)
+             + 0.5 * np.sin(2 * np.pi * 94.0 * t) + 0.2 * np.sin(2 * np.pi * 141.0 * t))
+    x = normalize(rumble, 1.0) + normalize(air, 0.5) + normalize(np.tanh(motor * 0.8), 0.3)
+    for k in range(3):  # the loose panel
+        rattle = band(noise(0.12), lo=300, hi=2500) * np.exp(-times(0.12) / 0.025)
+        add(x, rattle * 0.25, (k / 0.6 + 0.4) * SR, circular=True)
+    x = np.tanh(x * 1.2)
+    write_wav("vent", normalize(x, 0.7), loop=True)
+
+
+def make_clunk():
+    """A heavy metal clunk: the dying fan jerks back into motion."""
+    d = 1.0
+    t = times(d)
+    knock = band(noise(d), lo=200, hi=2500) * np.exp(-t / 0.012)
+    body = np.sin(2 * np.pi * 52.0 * t) * np.exp(-t / 0.22)
+    ring = sum(a * np.sin(2 * np.pi * f * t) * np.exp(-t / tau)
+               for f, a, tau in ((173.0, 0.5, 0.18), (419.0, 0.25, 0.3), (733.0, 0.12, 0.25)))
+    x = (knock * 0.8 + body + ring) * np.minimum(1.0, t / 0.002) * np.minimum(1.0, (d - t) / 0.1)
+    write_wav("clunk", normalize(x, 0.8))
+
+
 if __name__ == "__main__":
     print("Making the sounds in", os.path.normpath(OUT))
     make_click()
@@ -551,3 +581,5 @@ if __name__ == "__main__":
     make_scrap()
     make_buzz()
     make_order()
+    make_vent()
+    make_clunk()

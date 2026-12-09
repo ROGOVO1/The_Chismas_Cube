@@ -53,6 +53,19 @@ const LAMPS := [
 	[-6.5, -6.5, 1], [-6.5, 6.0, 2], [2.5, -7.0, 2],
 ]
 const LAMP_WARM := Color(1.0, 0.86, 0.66)
+## The exhaust fans in the walls: [the middle of the fan, on the inner face of a wall;
+## the way it faces (rotation around y); size; kind]. kind: 0 = runs, 1 = dying (it stops,
+## then starts again with a clunk), 2 = runs with daylight behind it (its blades cast
+## moving shadows across the floor).
+const FANS := [
+	[Vector3(9.85, 3.6, 6.6), -90.0, 1.3, 2],
+	[Vector3(9.85, 5.6, -4.0), -90.0, 1.2, 0],
+	[Vector3(-6.5, 3.7, -10.85), 0.0, 1.2, 1],
+	[Vector3(-9.85, 3.7, 6.0), 90.0, 1.2, 0],
+]
+## Turns a second. With 4 blades, that is 2.4 "whoom"s a second, like the "vent" sound.
+const FAN_SPEED := 0.6
+const FAN_VOLUME := -7.0
 const LAMP_RED := Color(1.0, 0.22, 0.15)
 
 var _rng := RandomNumberGenerator.new()
@@ -78,6 +91,7 @@ var _shown_deliveries := -1
 var _fire_light: OmniLight3D
 var _flames: Array = []
 var _chains: Array[Node3D] = []
+var _fans: Array[Dictionary] = []
 var _time := 0.0
 
 
@@ -95,6 +109,7 @@ func _ready() -> void:
 	_build_corner()
 	_build_signs()
 	_build_exterior()
+	_build_fans()
 	_build_darkness()
 	set_station_state(StationState.EMPTY)
 	Sound.make_3d("fire", self, BURN_BARREL + Vector3(0, 0.9, 0), -4.0, 1.5, 12.0)
@@ -424,6 +439,86 @@ func _build_garland() -> void:
 		Props.limb(self, Vector3(side * inner_x, top + 0.07, z), Vector3(side * 9.5, top + 0.07, z), 0.006, wire)
 
 
+# --- Fans -------------------------------------------------------------------------------
+
+func _build_fans() -> void:
+	for f in FANS:
+		var pos: Vector3 = f[0]
+		var rot_y: float = f[1]
+		var size: float = f[2]
+		var kind: int = f[3]
+		_build_fan(pos, rot_y, size, kind)
+
+
+## A big exhaust fan in a wall: a steel box, a dark duct, four blades and a grille.
+## pos is on the inner face of the wall; the fan faces local +Z (into the room).
+func _build_fan(pos: Vector3, rot_y: float, size: float, kind: int) -> void:
+	var g := Props.group(self, pos, rot_y)
+	var steel := Props.mat(Color(0.2, 0.22, 0.23), 0.55, 0.6)
+	var motor := Props.mat(Color(0.12, 0.13, 0.13), 0.5, 0.6)
+	var half := size / 2.0
+	var side := 0.07    # thickness of the box's sides
+	var depth := 0.42   # how far the box sticks out (it starts 12 mm off the wall)
+	var inner := half - side
+	var front := 0.012 + depth
+	# The back of the duct: black... except behind the fan with daylight: a pale glow
+	var back: Material = Props.glow(Color(0.62, 0.72, 0.85), 1.3) if kind == 2 \
+		else Props.mat(Color(0.015, 0.015, 0.018), 1.0)
+	Props.box(g, Vector3(inner * 2.0, inner * 2.0, 0.02), Vector3(0, 0, 0.022), back)
+	for s in [-1, 1]:
+		Props.box(g, Vector3(size, side, depth), Vector3(0, s * (half - side / 2.0), 0.012 + depth / 2.0), steel)
+		Props.box(g, Vector3(side, inner * 2.0, depth), Vector3(s * (half - side / 2.0), 0, 0.012 + depth / 2.0), steel)
+	# The motor, held by two struts (one a little thicker: their faces never meet)
+	Props.box(g, Vector3(inner * 2.0, 0.05, 0.03), Vector3(0, 0, 0.08), steel)
+	Props.box(g, Vector3(0.05, inner * 2.0, 0.036), Vector3(0, 0, 0.08), steel)
+	Props.cylinder(g, 0.1, 0.1, 0.16, Vector3(0, 0, 0.12), motor, Vector3(90, 0, 0), 16)
+	Props.cylinder(g, 0.03, 0.03, 0.08, Vector3(0, 0, 0.23), steel, Vector3(90, 0, 0), 8)
+	# The blades turn around local Z
+	var pivot := Props.group(g, Vector3(0, 0, 0.27))
+	var blade := Props.mat(Color(0.34, 0.32, 0.29), 0.6, 0.5)
+	var length := inner - 0.16
+	for i in 4:
+		var arm := Props.group(pivot, Vector3.ZERO)
+		arm.rotation_degrees.z = 45.0 + i * 90.0
+		Props.box(arm, Vector3(0.2, length, 0.014), Vector3(0, 0.07 + length / 2.0, 0), blade, Vector3(0, 28, 0))
+	Props.sphere(pivot, 0.11, Vector3.ZERO, motor, Vector3(1, 1, 0.6))
+	# A ring around the blades, and the grille in front
+	Props.torus(g, inner - 0.06, inner - 0.005, Vector3(0, 0, front - 0.07), steel, Vector3(90, 0, 0))
+	var bar := Props.mat(Color(0.16, 0.17, 0.17), 0.5, 0.6)
+	var y := -inner + 0.06
+	while y < inner - 0.03:
+		Props.cylinder(g, 0.008, 0.008, inner * 2.0 + 0.02, Vector3(0, y, front - 0.022), bar, Vector3(0, 0, 90), 6)
+		y += 0.09
+	for x in [-inner / 2.0, inner / 2.0]:
+		Props.cylinder(g, 0.008, 0.008, inner * 2.0 + 0.02, Vector3(x, 0, front - 0.035), bar, Vector3.ZERO, 6)
+	# Years of grime, running down the wall below it
+	Props.box(g, Vector3(size * 0.45, 0.9, 0.004), Vector3(0, -half - 0.45, 0.004), Props.mat(Color(0.11, 0.1, 0.08), 0.95))
+	if kind == 2:
+		# Daylight comes in behind the blades: their shadows sweep the floor
+		var day := SpotLight3D.new()
+		day.light_color = Color(0.7, 0.8, 1.0)
+		day.light_energy = 2.5
+		day.spot_range = 11.0
+		day.spot_angle = 30.0
+		day.shadow_enabled = true
+		day.position = Vector3(0, 0.28, 0.13)  # behind the blades, above the motor
+		day.rotation_degrees = Vector3(-35.0, 180.0, 0)  # into the room, and down
+		g.add_child(day)
+	# Its heavy drone (each fan a little different, so they never sound in step)
+	var pitch := _rng.randf_range(0.93, 1.07)
+	var drone := _sound_player("vent", self, g.transform * Vector3(0, 0, 0.3), FAN_VOLUME)
+	drone.unit_size = 4.0
+	drone.max_distance = 20.0
+	drone.pitch_scale = pitch
+	if drone.stream:
+		drone.play(_rng.randf_range(0.0, drone.stream.get_length()))
+	var entry := {"pivot": pivot, "kind": kind, "base": FAN_SPEED * pitch, "speed": FAN_SPEED * pitch,
+		"sound": drone, "dying": false, "next": _rng.randf_range(5.0, 10.0)}
+	if kind == 1:
+		entry["clunk"] = _sound_player("clunk", self, g.transform * Vector3(0, 0, 0.3), 0.0)
+	_fans.append(entry)
+
+
 ## The inside of the warehouse gets its own, very dark ambient light (the sky does not
 ## light it any more).
 func _build_darkness() -> void:
@@ -727,6 +822,7 @@ func _process(delta: float) -> void:
 	var dread := GameState.dread()
 	_update_lamps(delta, dread)
 	_update_belts(delta)
+	_update_fans(delta, dread)
 	_update_station()
 	_update_screen(delta, dread)
 	# The garland blinks (and turns red when Santa starts acting strange...)
@@ -786,6 +882,43 @@ func _update_lamps(delta: float, dread: float) -> void:
 		light.light_color = tint
 		bulb.emission = tint
 		bulb.emission_energy_multiplier = 5.0 if on else 0.2
+
+
+## The fans turn, and their drone follows their speed. The dying one stops now and
+## then, and jerks back into motion with a clunk. As dread rises, every fan slows
+## down: the drone gets deeper and heavier.
+func _update_fans(delta: float, dread: float) -> void:
+	var slow := lerpf(1.0, 0.7, dread)
+	for fan in _fans:
+		var base: float = fan["base"]
+		var speed: float = fan["speed"]
+		var target := base * slow
+		var dying_kind: bool = fan["kind"] == 1
+		if dying_kind:
+			var next: float = fan["next"] - delta
+			var dying: bool = fan["dying"]
+			if next <= 0.0:
+				dying = not dying
+				if dying:
+					next = _rng.randf_range(3.0, 6.0)
+				else:
+					next = _rng.randf_range(7.0, 15.0)
+					speed = maxf(speed, base * 0.35)  # the jolt
+					(fan["clunk"] as AudioStreamPlayer3D).play()
+				fan["dying"] = dying
+			fan["next"] = next
+			if dying:
+				target = 0.0
+		# A fan takes a while to spin up, and even longer to stop
+		speed = move_toward(speed, target, delta * (0.08 if target < speed else 0.25))
+		fan["speed"] = speed
+		var pivot: Node3D = fan["pivot"]
+		pivot.rotation.z = fmod(pivot.rotation.z + speed * TAU * delta, TAU)
+		if dying_kind:
+			pivot.rotation.x = sin(pivot.rotation.z) * 0.02 * minf(speed / base, 1.0)  # it wobbles
+		var drone: AudioStreamPlayer3D = fan["sound"]
+		drone.pitch_scale = maxf(speed / FAN_SPEED, 0.25)
+		drone.volume_db = FAN_VOLUME + linear_to_db(clampf(speed / base, 0.08, 1.0))
 
 
 func _update_belts(delta: float) -> void:

@@ -24,7 +24,9 @@ const CUBIE_SIZE := 0.25          ## Size of a cubie, in metres
 const CUBE_LAYER := 2             ## Collision layer of the cube (see rubik_cube.gd)
 const PLAYER_START := Vector3(0, 0.1, 7.0)
 const USE_DISTANCE := 2.8
-const HOVER := 0.35               ## The cube floats this high above the station
+const HOVER := 0.5                ## The cube floats this high above the station...
+const HELD_LIFT := 0.5            ## ...and rises this much higher while the elf solves it
+const CUBE_LIGHT := 1.3           ## The lamp that lights the cube while it is solved
 const OUTSIDE_FOG := Color(0.85, 0.88, 0.93)
 const INSIDE_FOG := Color(0.02, 0.02, 0.03)
 
@@ -53,6 +55,8 @@ var _blend := 1.0
 var _blend_from := Transform3D()
 var _time := 0.0
 var _hover := 0.0   ## 0 -> 1: the cube starts floating up and down slowly
+var _held := 0.0    ## 0 -> 1: the cube rises (and a lamp lights it) while it is solved
+var _cube_light: SpotLight3D
 var _inside := 0.0  ## 0 outside -> 1 in the warehouse (fades the fog and the light)
 var _told_to_order := false
 
@@ -113,6 +117,15 @@ func _ready() -> void:
 	solve_camera.fov = 50.0
 	solve_camera.near = 0.02
 	add_child(solve_camera)
+	# A soft lamp just above the solve camera: it lights the cube, and only the cube
+	_cube_light = SpotLight3D.new()
+	_cube_light.light_color = Color(1.0, 0.96, 0.9)
+	_cube_light.light_energy = 0.0
+	_cube_light.light_specular = 0.3
+	_cube_light.spot_attenuation = 0.0  # as bright at any distance (it fades at the end of its range)
+	_cube_light.position = Vector3(0, 0.25, 0)
+	_cube_light.visible = false
+	solve_camera.add_child(_cube_light)
 
 	# The cube only shows up once it has been ordered
 	cube = RubikCube.new()
@@ -270,6 +283,11 @@ func _min_distance() -> float:
 
 func _max_distance() -> float:
 	return _cube_width() * 3.5 + 1.2
+
+
+## Where the cube floats: higher while the elf is solving it.
+func _cube_center() -> Vector3:
+	return cube_home + Vector3(0, HELD_LIFT * smoothstep(0.0, 1.0, _held), 0)
 
 
 ## Builds a new scrambled cube of this size (it is not shown yet).
@@ -444,10 +462,10 @@ func _set_mode(new_mode: Mode, with_sound := true) -> void:
 	if mode == Mode.WALK or mode == Mode.KEYPAD or mode == Mode.TERMINAL:
 		player.camera.current = true
 	elif mode == Mode.SOLVE:
-		cube.position = cube_home
+		cube.position = _cube_center()
 		_hover = 0.0
 		# The camera starts from the elf's eyes and glides to the cube.
-		var to_player := player.global_position - cube_home
+		var to_player := player.global_position - _cube_center()
 		yaw = atan2(to_player.x, to_player.z)
 		pitch = -0.35
 		distance = _default_distance()
@@ -469,7 +487,7 @@ func _update_controls() -> void:
 ## What the elf can use with E, depending on what they look at:
 ## {"text": ..., "do": Callable}, {"text": ...} for a plain remark, or {} for nothing.
 func _find_interaction() -> Dictionary:
-	if station == Station.READY and _aims_at(cube_home, _cube_width() * 0.75 + 0.25):
+	if station == Station.READY and _aims_at(_cube_center(), _cube_width() * 0.75 + 0.25):
 		return {"text": "solve the %dx%d cube" % [current_size, current_size], "do": _set_mode.bind(Mode.SOLVE)}
 	if _aims_at_terminal():
 		return {"text": "use the order terminal", "do": _open_terminal}
@@ -500,15 +518,38 @@ func _aims_at_terminal() -> bool:
 func _process(delta: float) -> void:
 	_time += delta
 	_update_atmosphere(delta)
+	# When the elf takes the cube, it rises a little higher and a lamp lights it up.
+	# When the elf lets go, it goes back down and the lamp fades out.
+	var held := mode == Mode.SOLVE and station == Station.READY
+	_held = move_toward(_held, 1.0 if held else 0.0, delta / 0.7)
 	if mode == Mode.SOLVE:
+		if station == Station.READY:
+			cube.position = _cube_center()
 		_update_solve_camera(delta)
+		_update_cube_light()
 		return
 	if mode == Mode.WALK:
 		_update_walk_hud(delta)
 	# The cube floats gently above the station.
 	if station == Station.READY:
 		_hover = minf(_hover + delta * 0.5, 1.0)
-		cube.position = cube_home + Vector3(0, sin(_time * 1.5) * 0.04 * _hover, 0)
+		cube.position = _cube_center() + Vector3(0, sin(_time * 1.5) * 0.04 * _hover, 0)
+	_update_cube_light()
+
+
+## The cube's lamp: its cone just covers the cube, and it brightens as the cube rises.
+func _update_cube_light() -> void:
+	_cube_light.visible = _held > 0.0 and cube.visible
+	if not _cube_light.visible:
+		return
+	var target := cube.global_position
+	var radius := _cube_width() * 0.9  # a little more than half the cube's diagonal
+	var d := maxf(_cube_light.global_position.distance_to(target), radius + 0.1)
+	# (the camera's own up: the cube is always in front of the camera, never straight above it)
+	_cube_light.look_at(target, solve_camera.global_transform.basis.y)
+	_cube_light.spot_angle = rad_to_deg(atan2(radius, d)) + 4.0
+	_cube_light.spot_range = d + radius * 1.5 + 0.5
+	_cube_light.light_energy = CUBE_LIGHT * smoothstep(0.0, 1.0, _held)
 
 
 func _update_walk_hud(delta: float) -> void:
@@ -527,8 +568,9 @@ func _update_walk_hud(delta: float) -> void:
 func _update_solve_camera(delta: float) -> void:
 	# The camera must go neither into the belts nor into the lamps. If it would go
 	# too high (or too low), it comes closer to the cube.
-	var room_up := Warehouse.CAMERA_CEILING - cube_home.y
-	var room_down := cube_home.y - (Warehouse.BELT_TOP + 0.15)
+	var pivot := _cube_center()
+	var room_up := Warehouse.CAMERA_CEILING - pivot.y
+	var room_down := pivot.y - (Warehouse.BELT_TOP + 0.15)
 	var min_d := _min_distance()
 	pitch = clampf(pitch,
 		-minf(asin(clampf(room_up / min_d, 0.0, 1.0)), 1.35),
@@ -542,16 +584,16 @@ func _update_solve_camera(delta: float) -> void:
 	var dir := Vector3(cos(pitch) * sin(yaw), -sin(pitch), cos(pitch) * cos(yaw))
 	# Something between the cube and the camera (a column, the terminal...): the
 	# camera comes closer at once, and moves back smoothly.
-	var query := PhysicsRayQueryParameters3D.create(cube_home, cube_home + dir * (d + 0.2), Props.LAYER_WORLD)
+	var query := PhysicsRayQueryParameters3D.create(pivot, pivot + dir * (d + 0.2), Props.LAYER_WORLD)
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if not hit.is_empty():
 		var hit_pos: Vector3 = hit.position
-		d = maxf(minf(d, cube_home.distance_to(hit_pos) - 0.2), _cube_width() * 0.9)
+		d = maxf(minf(d, pivot.distance_to(hit_pos) - 0.2), _cube_width() * 0.9)
 	if d < _cam_distance:
 		_cam_distance = d
 	else:
 		_cam_distance = lerpf(_cam_distance, d, clampf(delta * 6.0, 0.0, 1.0))
-	var target := Transform3D(Basis(), cube_home + dir * _cam_distance).looking_at(cube_home, Vector3.UP)
+	var target := Transform3D(Basis(), pivot + dir * _cam_distance).looking_at(pivot, Vector3.UP)
 	if _blend < 1.0:
 		_blend = minf(_blend + delta / 0.6, 1.0)
 		solve_camera.global_transform = _blend_from.interpolate_with(target, smoothstep(0.0, 1.0, _blend))

@@ -38,7 +38,8 @@ Godot limitation. To try it, turn off the tab's *Embed Game* option, or export t
 
 ## The warehouse
 
-A huge, dark steel shed, lit by a few hanging lamps (some flicker, some are dead).
+A huge, dark steel shed, lit by a few hanging lamps (some flicker, some are dead). Big
+exhaust fans drone in the walls.
 
 1. **Order** a cube at the **order terminal** (the old green computer next to the station):
    pick a size, with the mouse or the keys **2** to **5**. A size that is still locked is
@@ -46,7 +47,8 @@ A huge, dark steel shed, lit by a few hanging lamps (some flicker, some are dead
 2. The cube comes in on the **incoming conveyor belt**, through the rubber strips of the
    hatch in the back wall, and the **station** lifts it up. Its light ring tells you what
    is going on: red = empty, blinking amber = busy, green = ready.
-3. Look at the cube and press **E** to **solve** it.
+3. Look at the cube and press **E** to **solve** it: the cube rises a little higher and a
+   lamp lights it up, so you can see every sticker.
 4. Once it is solved, **Send to Santa**: the cube goes down onto the **outgoing belt** and
    leaves through the "TO SANTA" hatch in the left wall. A red beacon flashes, the counter
    above the back hatch goes up... and Santa answers with a letter. Stranger every time.
@@ -101,7 +103,9 @@ Ordering a new cube while one is still waiting on the station throws that one in
 - **The warehouse**: corrugated steel walls, a roll-up door stuck half open, steel
   columns and girders, pallet racks full of boxes, a forklift, the two conveyor belts and
   the station, the order terminal, a scrap bin, oil drums and a fire burning in one of
-  them, hanging chains, lockers (number 41 is open...), the "employee of the month" poster,
+  them, hanging chains, exhaust fans in the walls (one is dying: it stops, then jerks
+  back into motion with a clunk; another lets daylight in, and its blades' shadows sweep
+  the floor), lockers (number 41 is open...), the "employee of the month" poster,
   a clock stopped at one minute to midnight, a dead Christmas tree, a string of Christmas
   lights, something big under a tarp, and "SANTA IS WATCHING" painted on the back wall.
 - **Outside**: it snows! A forest of snowy pine trees, snowmen, a sleigh, lamp posts,
@@ -123,7 +127,7 @@ python3 tools/generate_sounds.py
 ```
 
 Music box music ("Jingle Bells", public domain), footsteps on concrete and in the snow, a
-fire, the wind outside, the hum of the warehouse, conveyor belts, rubber strips flapping,
+fire, the wind outside, the hum of the warehouse, the heavy drone of the fans (and the dying one's clunk), conveyor belts, rubber strips flapping,
 the terminal's beeps and printer, a cube crashing into the scrap bin, a buzzing lamp, the
 cube's clicks, a victory chime, sleigh bells, the cutscene's typewriter and rumbles, the
 car's engine, its door, the creaking gate, the keypad's beeps, the sliding mat, and the
