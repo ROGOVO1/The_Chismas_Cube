@@ -43,7 +43,7 @@ func _process(_delta: float) -> void:
 	# stops falling (and costs nothing). Back near the door, it falls again at once (as
 	# if it never stopped).
 	var from_door := Vector2(p.x, p.z - Warehouse.DEPTH / 2.0).length()
-	var hidden := ModelRoom.contains(p) or (Warehouse.contains(p) \
+	var hidden := ModelRoom.contains(p) or House.contains(p) or (Warehouse.contains(p) \
 		and from_door > (SNOW_HIDDEN - 2.0 if not snow.visible else SNOW_HIDDEN))
 	if hidden and snow.visible:
 		snow.visible = false

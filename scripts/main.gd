@@ -62,6 +62,9 @@ var _cube_light: SpotLight3D
 var _inside := 0.0  ## 0 outside -> 1 in the warehouse (fades the fog and the light)
 var _told_to_order := false
 var model_room: ModelRoom          ## built the first time the elf goes there (Shift + `)
+var house: House                   ## where the elf wakes up, the very first time
+var _fade: ColorRect               ## black, over the game (waking up, leaving the house)
+var _wake_tween: Tween
 var _back_from_room := Transform3D()  ## where the elf was before going to the model room
 
 # The mouse in solve mode
@@ -153,11 +156,73 @@ func _ready() -> void:
 	hum = Sound.make_loop_player("hum", self, -40.0)
 
 	if not GameState.arrived:
-		_start_arrival()  # the very first time: arriving by car
+		_wake_up()  # the very first time: waking up at home, then the car
 	else:
 		_set_mode(Mode.WALK, false)
 		if not GameState.gate_open:
 			_show_message("The warehouse gate is locked. You need the code...")
+
+
+# --- Waking up at home -------------------------------------------------------------
+
+## The very first time, the elf wakes up in its bed: the alarm clock rings, the eyes
+## open (and blink), the elf sits up on the edge of the bed, then stands. Enter skips it.
+func _wake_up() -> void:
+	house = House.new()
+	add_child(house)
+	house.left.connect(_on_left_house)
+	player.global_transform = house.wake_spot()
+	player.camera.current = true
+	_set_mode(Mode.CUTSCENE, false)
+	# The head's places, seen from the elf's body (standing beside the bed)
+	var body := player.global_transform.affine_inverse()
+	var lying := body * house.lying_eyes()
+	var sitting := body * house.sitting_eyes()
+	var standing := Transform3D(Basis(), Vector3(0, Player.EYE_HEIGHT, 0))
+	player.head.transform = lying
+	_fade.color.a = 1.0
+	var move := func(k: float, from: Transform3D, to: Transform3D) -> void:
+		player.head.transform = from.interpolate_with(to, k)
+	var t := create_tween()
+	_wake_tween = t
+	t.tween_interval(0.6)
+	for i in 3:  # the alarm clock
+		t.tween_callback(Sound.play.bind("beep", -10.0))
+		t.tween_interval(0.45)
+	t.tween_property(_fade, "color:a", 0.4, 1.4)  # the eyes open...
+	t.tween_property(_fade, "color:a", 1.0, 0.15)  # ...blink...
+	t.tween_property(_fade, "color:a", 0.0, 0.6)
+	t.tween_interval(0.8)
+	t.tween_method(move.bind(lying, sitting), 0.0, 1.0, 1.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	t.tween_interval(0.5)
+	t.tween_method(move.bind(sitting, standing), 0.0, 1.0, 1.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	t.tween_callback(_on_woke_up)
+
+
+func _on_woke_up() -> void:
+	_wake_tween = null
+	_fade.color.a = 0.0
+	player.head.transform = Transform3D(Basis(), Vector3(0, Player.EYE_HEIGHT, 0))
+	_hint_time = 14.0
+	_set_mode(Mode.WALK, false)
+	_show_message("Another night shift at Santa's warehouse... The car is waiting outside.")
+
+
+## E on the door: the screen goes black, and the elf is in the reindeer's car.
+func _on_left_house() -> void:
+	_set_mode(Mode.CUTSCENE, false)
+	var t := create_tween()
+	t.tween_property(_fade, "color:a", 1.0, 0.6)
+	t.tween_callback(_go_to_car)
+
+
+func _go_to_car() -> void:
+	house.queue_free()
+	house = null
+	player.position = Gate.ARRIVAL_SPOT
+	_inside = 0.0
+	_fade.color.a = 0.0  # (the ride fades in from black by itself)
+	_start_arrival()
 
 
 # --- Arrival and gate -------------------------------------------------------------
@@ -270,15 +335,17 @@ func _build_environment() -> void:
 ## Inside the warehouse it is dark: thick black fog, almost no ambient light. Outside,
 ## the pale winter haze. The two fade into each other at the door.
 func _update_atmosphere(delta: float) -> void:
-	# The model room: bright and clear. No sun (it has its own lights), no fog, no wind.
+	# The model room: bright and clear. The house: dim and warm, the wind muffled outside.
+	# Neither has the sun (they have their own lights) nor fog.
 	var in_room := ModelRoom.contains(player.position)
-	if sun.visible == in_room:
-		sun.visible = not in_room
-	if in_room:
+	var at_home := House.contains(player.position)
+	if sun.visible == (in_room or at_home):
+		sun.visible = not (in_room or at_home)
+	if in_room or at_home:
 		env.fog_density = 0.0
-		env.ambient_light_energy = 0.6
+		env.ambient_light_energy = 0.6 if in_room else 0.15
 		var fade := clampf(delta * 2.0, 0.0, 1.0)
-		wind.volume_db = lerpf(wind.volume_db, -60.0, fade)
+		wind.volume_db = lerpf(wind.volume_db, -60.0 if in_room else -30.0, fade)
 		hum.volume_db = lerpf(hum.volume_db, -60.0, fade)
 		return
 	var inside_now := player.is_inside() and mode != Mode.CUTSCENE
@@ -527,6 +594,10 @@ func _find_interaction() -> Dictionary:
 		return {"text": "solve the %dx%d cube" % [current_size, current_size], "do": _set_mode.bind(Mode.SOLVE)}
 	if _aims_at_terminal():
 		return {"text": "use the order terminal", "do": _open_terminal}
+	if house:
+		var home := house.interaction(player)
+		if not home.is_empty():
+			return home
 	var elf := warehouse.crew.elf_in_sight(player)
 	if elf:
 		return {"text": "talk to the elf", "do": _talk_to.bind(elf)}
@@ -657,6 +728,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			_set_mode(Mode.WALK, false)  # Esc closes the keypad and the terminal
 		else:
 			_set_paused(not paused)
+		return
+	if not paused and _wake_tween and event.is_action_pressed("ui_accept"):
+		_wake_tween.custom_step(60.0)  # Enter: up at once
 		return
 	if paused or mode == Mode.CUTSCENE:
 		return  # (in the car, Enter and the mouse are handled by arrival.gd)
@@ -860,6 +934,12 @@ func _build_ui() -> void:
 	terminal.ordered.connect(_on_order)
 	root.add_child(terminal)
 
+	# Black, over the game (the eyes opening, the door of the house)
+	_fade = _full_rect(ColorRect.new()) as ColorRect
+	_fade.color = Color(0, 0, 0, 0)
+	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_fade)
+
 	_build_pause_menu()
 
 
@@ -972,6 +1052,11 @@ func _set_paused(value: bool) -> void:
 	paused = value
 	if is_instance_valid(arrival):
 		arrival.set_paused(value)
+	if _wake_tween and _wake_tween.is_valid():
+		if value:
+			_wake_tween.pause()
+		else:
+			_wake_tween.play()
 	pause_root.visible = value
 	pause_box.visible = true
 	for child in pause_root.get_children():

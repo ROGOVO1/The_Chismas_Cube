@@ -97,7 +97,7 @@ func is_inside() -> bool:
 
 
 func _footstep(volume_db: float) -> void:
-	var hard := is_inside() or ModelRoom.contains(position)
+	var hard := is_inside() or ModelRoom.contains(position) or House.contains(position)
 	Sound.play_random("step_concrete" if hard else "step_snow", 3, volume_db)
 
 

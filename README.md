@@ -24,7 +24,11 @@ warehouse gets darker and stranger with every delivery.
 
 ## Arriving at the warehouse
 
-The very first time, you arrive **by car**: a reindeer drives, you sit in the passenger
+The very first time, you **wake up in your bed**, in your little wooden house: the alarm
+clock rings, you open your eyes, sit up and stand (**Enter** skips it). Look around (the
+letter on the table, the calendar...), then aim at the door and press **E** to go outside.
+
+Then you arrive **by car**: a reindeer drives, you sit in the passenger
 seat (the mouse looks around, **Enter** skips the ride). The car crosses the forest and
 stops in front of the warehouse **gate**. Press **E** to **get out of the car**... and watch
 the reindeer drive off like in a cartoon (a honk, spinning wheels, boing! and zoom into the
@@ -244,6 +248,7 @@ scripts/outside.gd      The outside (snow, forest, scenery)
 scripts/props.gd        The 3D models (racks, forklift, terminal, elves, bunk beds, car, reindeer, guard...)
 scripts/optimize.gd     Merges still pieces into big meshes, hides far details, fades far lights
 scripts/model_room.gd   The model room (Shift + `): every character on its plinth
+scripts/house.gd        The elf's house, where the game begins (waking up in bed)
 scripts/settings.gd     The player's settings (autoload)
 scripts/settings_panel.gd  The "Settings" panel (menu and pause)
 scripts/ui_style.gd     Shared style for buttons and panels
