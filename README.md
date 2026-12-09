@@ -22,17 +22,34 @@ warehouse gets darker and stranger with every delivery.
 
    The mode is chosen each time the game starts (the gold and the cubes are kept).
 
+## A day at the warehouse
+
+The game goes **day by day**. Each day has a **quota**: the gold Santa wants from your
+solved cubes that day (250 on day 1, then 400, 600, 850, 1200, then 400 more each day).
+
+1. You **wake up at home**, and the car takes you to the warehouse (see below).
+2. Solve and send cubes until the quota is met. The top left corner shows the day and how
+   much you have earned ("Day 1   Quota: 120 / 250 gold"). Spending gold on unlocks does
+   not count against it: only what Santa pays counts.
+3. Once the quota is met, go to the **order terminal** and press **CALL THE REINDEER**
+   (or **R**). A few seconds later its car honks: it waits in front of the gate.
+4. Walk to the car, aim at it and press **E** to **get in and go home**. The day ends
+   ("DAY 1 COMPLETE"), and the next one begins in your bed.
+
+The day and its earnings are saved: quitting in the middle of a day brings you back to the
+warehouse, with what you had earned.
+
 ## Arriving at the warehouse
 
-The very first time, you **wake up in your bed**, in your little wooden house: the alarm
-clock rings, you open your eyes, sit up and stand (**Enter** skips it). Look around (the
+Every day, you **wake up in your bed**, in your little wooden house ("DAY 2" on the black
+screen, with its quota): the alarm clock rings, you open your eyes, sit up and stand (**Enter** skips it). Look around (the
 letter on the table, the calendar...), then aim at the door and press **E** to go outside.
 
 Then you arrive **by car**: a reindeer drives, you sit in the passenger
 seat (the mouse looks around, **Enter** skips the ride). The car crosses the forest and
 stops in front of the warehouse **gate**. Press **E** to **get out of the car**... and watch
 the reindeer drive off like in a cartoon (a honk, spinning wheels, boing! and zoom into the
-sky).
+sky). On the way, the reindeer tells you the day's quota.
 
 The gate is locked with a **4-digit code** (a new one every game). The reindeer gives you a
 hint... **Look** at the "WELCOME" mat in front of the gate ("E: push the mat" only shows
@@ -40,8 +57,8 @@ when you aim at the mat) and press **E** to push it. Then aim at the box on the 
 pillar and press **E** to type the code (with the mouse or the number keys, **Enter** to
 confirm).
 
-Once the gate is open, it is saved: the next games start inside the warehouse. "Erase save"
-plays the arrival again.
+Once the gate is open, it is saved: it stays open on the next days. "Erase save" goes back
+to day 1, with the gate locked again.
 
 In **Settings**: volume, music, brightness, mouse sensitivity, field of view (60° to
 110°, in first person), graphics quality (Low,
@@ -105,6 +122,7 @@ bodies are only animated while they are on screen (every other frame when far aw
 | Jump | Space |
 | Use what you aim at (terminal, cube, mat, code keypad), talk to an elf | E |
 | Get out of the car (on arrival) | E |
+| Get in the reindeer's car and go home (quota met, reindeer called) | E |
 | Pause (resume, settings, menu) | Esc |
 | Fullscreen | F11 |
 | Go to the model room, and back (debug) | Shift + `` ` `` (top-left key, under Esc) |
@@ -114,6 +132,7 @@ bodies are only animated while they are on screen (every other frame when far aw
 | Action | Control |
 |---|---|
 | Order a cube | Click a button, or keys 2 to 5 |
+| Call the reindeer (once the day's quota is met) | Click the button, or R |
 | Close the terminal | Esc or E |
 
 **At the station**:
@@ -236,7 +255,8 @@ scripts/menu.gd         Main menu: floating cube, snow, buttons
 scripts/intro.gd        The cutscene (drawn in code)
 scripts/sound.gd        Sounds and music (autoload)
 scripts/main.gd         The game: walk / solve modes, ordering and delivering cubes, UI, pause menu
-scripts/arrival.gd      The arrival by car (driven by a reindeer) and its departure
+scripts/arrival.gd      The morning ride by car (driven by a reindeer) and its departure
+scripts/pickup.gd       The end of the day: the reindeer's car comes back to take the elf home
 scripts/gate.gd         The fence, the gate, the code keypad, the mat, the guard's hut
 scripts/keypad_ui.gd    The code keypad (on screen)
 scripts/terminal_ui.gd  The order terminal's screen
@@ -248,12 +268,12 @@ scripts/outside.gd      The outside (snow, forest, scenery)
 scripts/props.gd        The 3D models (racks, forklift, terminal, elves, bunk beds, car, reindeer, guard...)
 scripts/optimize.gd     Merges still pieces into big meshes, hides far details, fades far lights
 scripts/model_room.gd   The model room (Shift + `): every character on its plinth
-scripts/house.gd        The elf's house, where the game begins (waking up in bed)
+scripts/house.gd        The elf's house, where every day begins (waking up in bed)
 scripts/settings.gd     The player's settings (autoload)
 scripts/settings_panel.gd  The "Settings" panel (menu and pause)
 scripts/ui_style.gd     Shared style for buttons and panels
 scripts/rubik_cube.gd   N x N cube (building, turning, "solved" detection)
-scripts/game_state.gd   Money, unlocks, save (autoload)
+scripts/game_state.gd   Money, unlocks, the day and its quota, save (autoload)
 sounds/                 The sounds (.wav)
 tools/generate_sounds.py  Makes the sounds
 tests/test_cube.gd      Tests: godot --headless --path . -s tests/test_cube.gd

@@ -1,7 +1,7 @@
 class_name Arrival
 extends Node3D
-## The very first arrival at the warehouse: the elf sits in the passenger seat,
-## a reindeer drives. The car crosses the forest and stops in front of the gate.
+## The ride to the warehouse, every morning: the elf sits in the passenger seat,
+## a reindeer drives (and tells them today's quota). The car crosses the forest and stops in front of the gate.
 ## The elf gets out with E... and the reindeer drives off like in a cartoon:
 ## a honk, spinning wheels, boing! a U-turn in mid-air, and a zoom into the sky.
 ##
@@ -84,12 +84,25 @@ func start() -> void:
 
 	_talk = _track(create_tween())
 	_talk.tween_interval(1.0)
-	_line("The reindeer drives without a word. An old Christmas tune plays on the radio.", 4.0, true)
-	_line("Reindeer: So you're the new cube elf?", 3.5)
-	_line("Reindeer: The last one... we never saw them again.", 3.5)
-	_talk.tween_interval(0.8)
-	_line("Reindeer: Last stop. The warehouse is behind that gate.", 3.0)
-	_line("Reindeer: The code? Santa always hides it under something...", 4.0)
+	var quota_line := "Reindeer: Santa wants %d gold of solved cubes today. Call me from the terminal when it's done." \
+		% GameState.quota()
+	if not GameState.gate_open:
+		# The first day: the elf has never been here
+		_line("The reindeer drives without a word. An old Christmas tune plays on the radio.", 4.0, true)
+		_line("Reindeer: So you're the new cube elf?", 3.5)
+		_line("Reindeer: The last one... we never saw them again.", 3.5)
+		_line(quota_line, 4.5)
+		_talk.tween_interval(0.5)
+		_line("Reindeer: Last stop. The warehouse is behind that gate.", 3.0)
+		_line("Reindeer: The code? Santa always hides it under something...", 4.0)
+	else:
+		_line("Day %d. The same road, the same tune on the radio." % GameState.day, 3.5, true)
+		_line("Reindeer: Still here, cube elf? Good.", 3.0)
+		_line(quota_line, 4.5)
+		if GameState.day >= 3:
+			_line("Reindeer: More every day. He is never satisfied.", 3.5)
+		_talk.tween_interval(0.5)
+		_line("Reindeer: Last stop.", 2.5)
 	_talk.tween_callback(_park)
 
 

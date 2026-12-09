@@ -184,9 +184,9 @@ func _start(easy: bool) -> void:
 
 
 func _refresh_info() -> void:
-	info_label.text = "Gold: %d   |   Cubes delivered: %d   |   %s mode" % [GameState.money,
-		GameState.deliveries, "Easy" if GameState.easy else "Normal"]
-	info_label.visible = GameState.deliveries > 0 or GameState.money > 0
+	info_label.text = "Day %d   |   Gold: %d   |   Cubes delivered: %d   |   %s mode" % [GameState.day,
+		GameState.money, GameState.deliveries, "Easy" if GameState.easy else "Normal"]
+	info_label.visible = GameState.deliveries > 0 or GameState.money > 0 or GameState.day > 1
 
 
 func _open_settings() -> void:

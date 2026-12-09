@@ -5,7 +5,7 @@ extends Node3D
 ## Modes:
 ##   WALK     : the elf walks (WASD + mouse). E uses what they are looking at.
 ##   SOLVE    : the camera circles the cube, which is turned with the mouse. E to leave.
-##   CUTSCENE : the first arrival, by car (see arrival.gd).
+##   CUTSCENE : waking up, the ride by car (see arrival.gd), going home.
 ##   KEYPAD   : the gate's code keypad is open.
 ##   TERMINAL : the order terminal's screen is open.
 ##
@@ -13,6 +13,10 @@ extends Node3D
 ## back hatch -> lifted onto the station -> solved -> lowered onto the outgoing belt ->
 ## through the "TO SANTA" hatch -> a letter from Santa. Ordering a new cube while one
 ## waits on the station throws that one into the scrap bin.
+##
+## A day: the elf wakes up at home -> the car to the warehouse -> cubes until the day's
+## quota of gold is earned -> the reindeer is called at the terminal -> its car waits in
+## front of the gate -> E on it: home, and the next day begins (the scene starts again).
 
 enum Mode { WALK, SOLVE, CUTSCENE, KEYPAD, TERMINAL }
 ## Where the cube is
@@ -40,6 +44,7 @@ var warehouse: Warehouse
 var outside: Outside
 var gate: Gate
 var arrival: Arrival
+var pickup: Pickup  ## the reindeer's car, called at the end of the day
 var env: Environment
 var sun: DirectionalLight3D
 var solve_camera: Camera3D
@@ -62,9 +67,11 @@ var _cube_light: SpotLight3D
 var _inside := 0.0  ## 0 outside -> 1 in the warehouse (fades the fog and the light)
 var _told_to_order := false
 var model_room: ModelRoom          ## built the first time the elf goes there (Shift + `)
-var house: House                   ## where the elf wakes up, the very first time
+var house: House                   ## where the elf wakes up, every day
 var _fade: ColorRect               ## black, over the game (waking up, leaving the house)
+var _day_title: Label              ## "DAY 2", over the black (waking up, going home)
 var _wake_tween: Tween
+var _home_tween: Tween
 var _back_from_room := Transform3D()  ## where the elf was before going to the model room
 
 # The mouse in solve mode
@@ -77,6 +84,8 @@ var _orbiting := false
 
 # Interface
 var money_label: Label
+var quota_label: Label
+var top_hud: Control  ## the gold and the day's quota
 var walk_hud: Control
 var prompt_label: Label
 var hint_label: Label
@@ -146,6 +155,7 @@ func _ready() -> void:
 	_build_ui()
 	GameState.money_changed.connect(func(_m): _refresh_ui())
 	GameState.sizes_changed.connect(_on_sizes_changed)
+	GameState.day_changed.connect(_refresh_ui)
 	Settings.changed.connect(_apply_settings)
 	_apply_settings()
 	_refresh_ui()
@@ -156,7 +166,7 @@ func _ready() -> void:
 	hum = Sound.make_loop_player("hum", self, -40.0)
 
 	if not GameState.arrived:
-		_wake_up()  # the very first time: waking up at home, then the car
+		_wake_up()  # a new day: waking up at home, then the car
 	else:
 		_set_mode(Mode.WALK, false)
 		if not GameState.gate_open:
@@ -165,7 +175,7 @@ func _ready() -> void:
 
 # --- Waking up at home -------------------------------------------------------------
 
-## The very first time, the elf wakes up in its bed: the alarm clock rings, the eyes
+## Every day begins in bed: "DAY 2" on the black screen, the alarm clock rings, the eyes
 ## open (and blink), the elf sits up on the edge of the bed, then stands. Enter skips it.
 func _wake_up() -> void:
 	house = House.new()
@@ -181,14 +191,19 @@ func _wake_up() -> void:
 	var standing := Transform3D(Basis(), Vector3(0, Player.EYE_HEIGHT, 0))
 	player.head.transform = lying
 	_fade.color.a = 1.0
+	_day_title.text = "DAY %d\n\nQuota: %d gold" % [GameState.day, GameState.quota()]
+	_day_title.modulate.a = 0.0
 	var move := func(k: float, from: Transform3D, to: Transform3D) -> void:
 		player.head.transform = from.interpolate_with(to, k)
 	var t := create_tween()
 	_wake_tween = t
+	t.tween_property(_day_title, "modulate:a", 1.0, 0.8)
 	t.tween_interval(0.6)
 	for i in 3:  # the alarm clock
 		t.tween_callback(Sound.play.bind("beep", -10.0))
 		t.tween_interval(0.45)
+	t.tween_interval(0.4)
+	t.tween_property(_day_title, "modulate:a", 0.0, 0.6)
 	t.tween_property(_fade, "color:a", 0.4, 1.4)  # the eyes open...
 	t.tween_property(_fade, "color:a", 1.0, 0.15)  # ...blink...
 	t.tween_property(_fade, "color:a", 0.0, 0.6)
@@ -202,10 +217,11 @@ func _wake_up() -> void:
 func _on_woke_up() -> void:
 	_wake_tween = null
 	_fade.color.a = 0.0
+	_day_title.modulate.a = 0.0
 	player.head.transform = Transform3D(Basis(), Vector3(0, Player.EYE_HEIGHT, 0))
 	_hint_time = 14.0
 	_set_mode(Mode.WALK, false)
-	_show_message("Another night shift at Santa's warehouse... The car is waiting outside.")
+	_show_message("Day %d. Santa's quota: %d gold. The car is waiting outside." % [GameState.day, GameState.quota()])
 
 
 ## E on the door: the screen goes black, and the elf is in the reindeer's car.
@@ -253,7 +269,56 @@ func _on_arrival_finished() -> void:
 ## The car vanished into the sky: the elf is alone in front of the gate.
 func _on_arrival_gone() -> void:
 	arrival = null
-	_show_message("The gate is locked. You need the code...")
+	if gate.is_open:
+		_show_message("Earn %d gold for Santa, then call the reindeer at the terminal." % GameState.quota())
+	else:
+		_show_message("The gate is locked. You need the code...")
+
+
+# --- The end of the day: the reindeer comes back ---------------------------------------
+
+## The quota is met: the "call the reindeer" button of the terminal.
+func _on_call_reindeer() -> void:
+	if mode != Mode.TERMINAL or pickup or not GameState.quota_met():
+		return
+	terminal.show_called()
+	pickup = Pickup.new()
+	add_child(pickup)
+	pickup.watch_target = player.camera
+	pickup.parked.connect(_on_pickup_parked)
+	_refresh_ui()
+	await get_tree().create_timer(1.2).timeout
+	if mode == Mode.TERMINAL:
+		_set_mode(Mode.WALK, false)
+	_show_message("The reindeer is on its way. Its car will wait in front of the gate.")
+
+
+func _on_pickup_parked() -> void:
+	_refresh_ui()
+	_show_message("A honk outside: the reindeer is waiting in front of the gate.")
+
+
+## E on the parked car: the elf gets in, the screen goes black... and the next day begins.
+func _go_home() -> void:
+	if pickup == null or not pickup.is_parked or mode != Mode.WALK:
+		return
+	_set_mode(Mode.CUTSCENE, false)
+	Sound.play("door", -2.0)
+	var t := create_tween()
+	_home_tween = t
+	t.tween_property(_fade, "color:a", 1.0, 0.8)
+	t.tween_callback(_end_of_day)
+	t.tween_property(_day_title, "modulate:a", 1.0, 0.6)
+	t.tween_interval(4.0)
+	t.tween_property(_day_title, "modulate:a", 0.0, 0.6)
+	t.tween_interval(0.4)
+	t.tween_callback(get_tree().reload_current_scene)  # tomorrow: in bed again
+
+
+func _end_of_day() -> void:
+	_day_title.text = "DAY %d COMPLETE\n\nGold earned: %d   (quota: %d)\n\nThe reindeer drives you home through the dark forest..." \
+		% [GameState.day, GameState.day_earned, GameState.quota()]
+	GameState.next_day()  # (saved at once)
 
 
 func _open_keypad() -> void:
@@ -430,6 +495,7 @@ func _open_terminal() -> void:
 		"has_cube": station == Station.READY,
 		"cube_size": current_size,
 		"cube_solved": station == Station.READY and cube.is_solved(),
+		"reindeer_called": pickup != null,
 	})
 	_set_mode(Mode.TERMINAL)
 
@@ -534,7 +600,11 @@ func _on_send_pressed() -> void:
 	warehouse.flash_delivery()
 	station = Station.EMPTY
 	warehouse.set_station_state(Warehouse.StationState.EMPTY)
+	var was_met := GameState.quota_met()
 	_show_letter(GameState.deliver(current_size))
+	if not was_met and GameState.quota_met():
+		Sound.play("twinkle", -6.0)
+		_show_message("Quota met! Call the reindeer at the terminal to go home.")
 
 
 ## Called when a size is unlocked... or when the save is erased from the pause menu:
@@ -559,7 +629,7 @@ func _set_mode(new_mode: Mode, with_sound := true) -> void:
 	solve_ui.visible = mode == Mode.SOLVE
 	keypad.visible = mode == Mode.KEYPAD
 	terminal.visible = mode == Mode.TERMINAL
-	money_label.visible = mode != Mode.CUTSCENE
+	top_hud.visible = mode != Mode.CUTSCENE
 	_drag_body = null
 	_orbiting = false
 	if mode == Mode.WALK or mode == Mode.KEYPAD or mode == Mode.TERMINAL:
@@ -603,6 +673,8 @@ func _find_interaction() -> Dictionary:
 		return {"text": "talk to the elf", "do": _talk_to.bind(elf)}
 	if station == Station.EMPTY and _aims_at(Warehouse.STATION_TOP + Vector3(0, 0.3, 0), 0.6):
 		return {"text": "Empty station: order a cube at the terminal"}
+	if pickup and pickup.is_aimed_at(player):
+		return {"text": "get in the car and go home", "do": _go_home}
 	var outdoors := outside.interaction(player)
 	if not outdoors.is_empty():
 		return outdoors
@@ -890,10 +962,15 @@ func _build_ui() -> void:
 	for side in ["left", "right", "top", "bottom"]:
 		top_margin.add_theme_constant_override("margin_" + side, 16)
 	root.add_child(top_margin)
+	top_hud = VBoxContainer.new()
+	top_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_hud.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	top_hud.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	top_margin.add_child(top_hud)
 	money_label = _label("", 28, Color(1, 0.85, 0.3))
-	money_label.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	money_label.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	top_margin.add_child(money_label)
+	top_hud.add_child(money_label)
+	quota_label = _label("", 20, Color(0.9, 0.9, 0.95))
+	top_hud.add_child(quota_label)
 
 	_build_walk_hud(root)
 	_build_solve_ui(root)
@@ -932,6 +1009,7 @@ func _build_ui() -> void:
 	terminal = TerminalUI.new()
 	terminal.visible = false
 	terminal.ordered.connect(_on_order)
+	terminal.reindeer_called.connect(_on_call_reindeer)
 	root.add_child(terminal)
 
 	# Black, over the game (the eyes opening, the door of the house)
@@ -939,6 +1017,12 @@ func _build_ui() -> void:
 	_fade.color = Color(0, 0, 0, 0)
 	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_fade)
+	_day_title = _full_rect(UIStyle.label("", 40, UIStyle.GOLD, 10)) as Label
+	_day_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_day_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_day_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_day_title.modulate.a = 0.0
+	root.add_child(_day_title)
 
 	_build_pause_menu()
 
@@ -1052,11 +1136,14 @@ func _set_paused(value: bool) -> void:
 	paused = value
 	if is_instance_valid(arrival):
 		arrival.set_paused(value)
-	if _wake_tween and _wake_tween.is_valid():
-		if value:
-			_wake_tween.pause()
-		else:
-			_wake_tween.play()
+	if is_instance_valid(pickup):
+		pickup.set_paused(value)
+	for tween: Tween in [_wake_tween, _home_tween]:
+		if tween and tween.is_valid():
+			if value:
+				tween.pause()
+			else:
+				tween.play()
 	pause_root.visible = value
 	pause_box.visible = true
 	for child in pause_root.get_children():
@@ -1094,6 +1181,16 @@ func _label(text: String, font_size: int, color: Color) -> Label:
 
 func _refresh_ui() -> void:
 	money_label.text = "Gold: %d" % GameState.money
+	var day := "Day %d   " % GameState.day
+	var met := GameState.quota_met()
+	if pickup:
+		quota_label.text = day + ("The reindeer is waiting in front of the gate" if pickup.is_parked
+			else "The reindeer is on its way...")
+	elif met:
+		quota_label.text = day + "Quota met! Call the reindeer at the terminal"
+	else:
+		quota_label.text = day + "Quota: %d / %d gold" % [GameState.day_earned, GameState.quota()]
+	quota_label.add_theme_color_override("font_color", Color(0.55, 1.0, 0.6) if met else Color(0.9, 0.9, 0.95))
 
 
 func _set_status(text: String) -> void:

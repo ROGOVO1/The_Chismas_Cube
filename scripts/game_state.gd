@@ -1,9 +1,10 @@
 extends Node
-## Global game state: money, unlocked cube sizes, number of deliveries.
+## Global game state: money, unlocked cube sizes, number of deliveries, the day.
 ## Saved automatically to user://save.cfg
 
 signal money_changed(amount: int)
 signal sizes_changed
+signal day_changed  ## the day's earnings changed (or a new day began)
 
 const SAVE_PATH := "user://save.cfg"
 
@@ -14,6 +15,11 @@ const CUBES := {
 	4: {"reward": 200, "price": 150},
 	5: {"reward": 1000, "price": 600},
 }
+
+## Each day, Santa wants this much gold of solved cubes. Once it is earned, the elf
+## calls the reindeer at the terminal and goes home. After the last one, +400 a day.
+const QUOTAS := [250, 400, 600, 850, 1200]
+const QUOTA_STEP := 400
 
 ## Santa's letters get more and more unsettling...
 const LETTERS := [
@@ -32,8 +38,11 @@ const LETTERS := [
 var money: int = 0
 var unlocked_sizes: Array = [2]
 var deliveries: int = 0
-## The first arrival by car has happened
+## Today's arrival by car has happened (false: the day starts at home, in bed)
 var arrived := false
+## The day (1, 2, 3...) and the gold earned with deliveries since it began
+var day := 1
+var day_earned := 0
 ## The warehouse gate has been opened with the code
 var gate_open := false
 ## Easy mode, for people who don't know how to solve a cube: short scrambles, and a
@@ -74,11 +83,33 @@ func add_money(amount: int) -> void:
 
 ## Called when a solved cube is sent. Returns Santa's letter.
 func deliver(size: int) -> String:
+	day_earned += reward_for(size)  # (before the money: the HUD reads both)
+	day_changed.emit()
 	add_money(reward_for(size))
 	var letter: String = LETTERS[mini(deliveries, LETTERS.size() - 1)]
 	deliveries += 1
 	save_game()
 	return letter
+
+
+## Today's quota, in gold.
+func quota() -> int:
+	if day <= QUOTAS.size():
+		return QUOTAS[day - 1]
+	return QUOTAS[-1] + (day - QUOTAS.size()) * QUOTA_STEP
+
+
+func quota_met() -> bool:
+	return day_earned >= quota()
+
+
+## The elf went home: tomorrow starts in bed again.
+func next_day() -> void:
+	day += 1
+	day_earned = 0
+	arrived = false
+	save_game()
+	day_changed.emit()
 
 
 func set_easy(value: bool) -> void:
@@ -110,6 +141,8 @@ func save_game() -> void:
 	cfg.set_value("game", "arrived", arrived)
 	cfg.set_value("game", "gate_open", gate_open)
 	cfg.set_value("game", "easy", easy)
+	cfg.set_value("game", "day", day)
+	cfg.set_value("game", "day_earned", day_earned)
 	cfg.save(SAVE_PATH)
 
 
@@ -128,7 +161,9 @@ func load_game() -> void:
 				sizes.append(int(v))
 	unlocked_sizes = sizes
 	gate_open = cfg.get_value("game", "gate_open", false) == true
-	arrived = gate_open or cfg.get_value("game", "arrived", false) == true
+	arrived = cfg.get_value("game", "arrived", false) == true
+	day = maxi(_read_int(cfg, "day"), 1)
+	day_earned = _read_int(cfg, "day_earned")
 	easy = cfg.get_value("game", "easy", false) == true
 
 
@@ -143,6 +178,9 @@ func reset_save() -> void:
 	deliveries = 0
 	arrived = false
 	gate_open = false
+	day = 1
+	day_earned = 0
 	save_game()
 	money_changed.emit(money)
+	day_changed.emit()
 	sizes_changed.emit()

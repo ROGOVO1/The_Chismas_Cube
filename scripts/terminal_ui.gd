@@ -2,10 +2,12 @@ class_name TerminalUI
 extends CenterContainer
 ## The order terminal's screen. Pick a cube size to order it: it comes in on the
 ## conveyor belt. A size that is still locked is unlocked (with gold) and ordered in
-## one go. Number keys 2 to 5 order a size too. Esc or E close the screen (the game
+## one go. Number keys 2 to 5 order a size too. Once today's quota is earned, the
+## reindeer can be called from here (R) to go home. Esc or E close the screen (the game
 ## handles them).
 
 signal ordered(size: int)
+signal reindeer_called
 
 const GREEN := Color(0.4, 1.0, 0.5)
 const DIM := Color(0.2, 0.55, 0.28)
@@ -19,6 +21,8 @@ var _status: Label
 var _warning: Label
 var _credit: Label
 var _footer: Label
+var _quota: Label
+var _call_button: Button
 var _locked := false  ## while an answer ("ORDER ACCEPTED", an error) is shown
 
 
@@ -46,6 +50,8 @@ func _ready() -> void:
 	vbox.add_child(_status)
 	_credit = _text("", 22, GREEN)
 	vbox.add_child(_credit)
+	_quota = _text("", 22, GREEN)
+	vbox.add_child(_quota)
 	vbox.add_child(_text("", 10, GREEN))
 
 	var grid := GridContainer.new()
@@ -62,16 +68,22 @@ func _ready() -> void:
 		_buttons[size] = b
 
 	vbox.add_child(_text("", 10, GREEN))
+	_call_button = _button()
+	_call_button.custom_minimum_size = Vector2(640, 44)
+	_call_button.pressed.connect(_press_call)
+	vbox.add_child(_call_button)
+	vbox.add_child(_text("", 6, GREEN))
 	_warning = _text("", 20, AMBER)
 	_warning.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_warning.custom_minimum_size = Vector2(640, 0)
 	vbox.add_child(_warning)
 	_footer = _text("", 16, DIM)
 	vbox.add_child(_footer)
-	vbox.add_child(_text("Click or press 2-5: order   |   Esc / E: close", 16, Color(0.7, 0.85, 0.72)))
+	vbox.add_child(_text("Click or press 2-5: order   |   R: call the reindeer   |   Esc / E: close", 16,
+		Color(0.7, 0.85, 0.72)))
 
 
-## Shows the screen. info: {"busy", "has_cube", "cube_size", "cube_solved"}.
+## Shows the screen. info: {"busy", "has_cube", "cube_size", "cube_solved", "reindeer_called"}.
 func open(info: Dictionary) -> void:
 	_info = info
 	_locked = false
@@ -97,6 +109,19 @@ func show_accepted(size: int, scrapping: bool) -> void:
 	_warning.text = "> THE OLD CUBE GOES TO THE SCRAP BIN." if scrapping else ""
 	for b: Button in _buttons.values():
 		b.disabled = true
+	_call_button.disabled = true
+
+
+func show_called() -> void:
+	_locked = true
+	Sound.play("order", -2.0)
+	_status.text = "> REINDEER CALLED. ITS CAR WILL WAIT IN FRONT OF THE GATE."
+	_status.add_theme_color_override("font_color", GREEN)
+	_warning.text = ""
+	for b: Button in _buttons.values():
+		b.disabled = true
+	_call_button.text = "REINDEER ON ITS WAY"
+	_call_button.disabled = true
 
 
 func _refresh() -> void:
@@ -111,6 +136,19 @@ func _refresh() -> void:
 		_status.text = "> STATION EMPTY. SELECT A CUBE."
 	_status.add_theme_color_override("font_color", AMBER if busy else GREEN)
 	_credit.text = "> CREDIT: %d G" % GameState.money
+	var met := GameState.quota_met()
+	_quota.text = "> DAY %d QUOTA: %d / %d G%s" % [GameState.day, mini(GameState.day_earned, GameState.quota()),
+		GameState.quota(), "  -  MET" if met else ""]
+	_quota.add_theme_color_override("font_color", GREEN if met else AMBER)
+	if _info.get("reindeer_called", false):
+		_call_button.text = "REINDEER ON ITS WAY"
+		_call_button.disabled = true
+	elif met:
+		_call_button.text = "[R] CALL THE REINDEER AND GO HOME"
+		_call_button.disabled = false
+	else:
+		_call_button.text = "[R] CALL THE REINDEER (QUOTA NOT MET)"
+		_call_button.disabled = true
 	if has_cube and not busy:
 		_warning.text = "WARNING: A NEW ORDER SENDS THE CUBE ON THE STATION TO THE SCRAP BIN." \
 			+ (" IT IS SOLVED: SEND IT TO SANTA INSTEAD!" if _info.get("cube_solved", false) else "")
@@ -138,11 +176,25 @@ func _press(size: int) -> void:
 	ordered.emit(size)
 
 
+func _press_call() -> void:
+	if _locked or not visible:
+		return
+	if _call_button.disabled:
+		Sound.play("error", -10.0)
+		return
+	Sound.play("beep", -6.0)
+	reindeer_called.emit()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
 		return
 	var key := event as InputEventKey
 	if key == null or not key.pressed or key.echo:
+		return
+	if key.physical_keycode == KEY_R or key.keycode == KEY_R:
+		_press_call()
+		get_viewport().set_input_as_handled()
 		return
 	var digit := KeypadUI.digit_of(key)
 	if not GameState.CUBES.has(digit):
