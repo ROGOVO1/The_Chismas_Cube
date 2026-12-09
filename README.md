@@ -93,6 +93,7 @@ bodies are only animated while they are on screen (every other frame when far aw
 | Get out of the car (on arrival) | E |
 | Pause (resume, settings, menu) | Esc |
 | Fullscreen | F11 |
+| Go to the model room, and back (debug) | Shift + `` ` `` (top-left key, under Esc) |
 
 **At the order terminal**:
 
@@ -189,6 +190,21 @@ it light (`scripts/optimize.gd`):
 occlusion and uses 2 sun shadow cascades; *Low* also turns off the glow, uses hard,
 smaller shadows, and draws the 3D at 70 % of the resolution (scaled up with AMD FSR).
 
+## The model room
+
+**Shift + `` ` ``** (while walking) leads to the model room, a bright room far away
+from everything, where every character of the game stands on its own plinth: the elf
+(as it is, carrying a present, staring late at night), the reindeer at its wheel, the
+guard behind its window, the snowman. In front of each plinth: its name and the function
+that builds it; beside it, a ruler (from the plinth's top, a tick every 10 cm). The floor
+has a line every meter. Shift + `` ` `` again: back to where you were.
+
+To show a new model there, add a line to `_models()` in `scripts/model_room.gd`: its
+name, where it comes from, and a function that builds it (its feet at the origin, facing
++Z). The room grows by itself (6 models in a row, then a new row behind). It is only
+built the first time you go there, and hidden while you are not in it: it costs nothing
+to the game.
+
 ## Structure
 
 ```
@@ -209,8 +225,9 @@ scripts/warehouse.gd    The warehouse (walls, belts, station, lamps, furniture..
 scripts/elf_crew.gd     The elves' crew: aisles, places, jobs, paths
 scripts/elf.gd          One elf: walk, work, rest, carry, stare
 scripts/outside.gd      The outside (snow, forest, scenery)
-scripts/props.gd        The 3D models (racks, forklift, terminal, elves, bunk beds, car, reindeer...)
+scripts/props.gd        The 3D models (racks, forklift, terminal, elves, bunk beds, car, reindeer, guard...)
 scripts/optimize.gd     Merges still pieces into big meshes, hides far details, fades far lights
+scripts/model_room.gd   The model room (Shift + `): every character on its plinth
 scripts/settings.gd     The player's settings (autoload)
 scripts/settings_panel.gd  The "Settings" panel (menu and pause)
 scripts/ui_style.gd     Shared style for buttons and panels

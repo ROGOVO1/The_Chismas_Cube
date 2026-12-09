@@ -96,7 +96,8 @@ func is_inside() -> bool:
 
 
 func _footstep(volume_db: float) -> void:
-	Sound.play_random("step_concrete" if is_inside() else "step_snow", 3, volume_db)
+	var hard := is_inside() or ModelRoom.contains(position)
+	Sound.play_random("step_concrete" if hard else "step_snow", 3, volume_db)
 
 
 ## The name of a key, to show it (QWERTY layout).

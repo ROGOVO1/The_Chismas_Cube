@@ -314,10 +314,7 @@ func _build_booth() -> void:
 	Props.box(g, Vector3(1.02, 0.72, 0.02), Vector3(0, 1.4, 0.905), Props.mat(Color(0.95, 0.93, 0.88), 0.6))
 	Props.box(g, Vector3(0.9, 0.6, 0.02), Vector3(0, 1.4, 0.92), Props.glow(Color(1.0, 0.8, 0.45), 1.6))
 	# A silhouette behind the glass (only seen from far away)
-	_guard = Optimize.moving(Props.group(g, Vector3(0.1, 0, 0.937)))  # shown and hidden
-	var shadow := Props.mat(Color(0.03, 0.02, 0.02), 1.0)
-	Props.sphere(_guard, 0.11, Vector3(0, 1.43, 0), shadow, Vector3(1.0, 1.2, 0.05))
-	Props.sphere(_guard, 0.22, Vector3(0, 1.2, 0), shadow, Vector3(1.0, 0.45, 0.03))
+	_guard = Optimize.moving(Props.guard_silhouette(g, Vector3(0.1, 0, 0.937)))  # shown and hidden
 	# The door (path side) and the sign
 	Props.box(g, Vector3(0.02, 1.8, 0.8), Vector3(-0.91, 0.9, 0.2), Props.mat(Props.WOOD_DARK, 0.7))
 	Props.sphere(g, 0.03, Vector3(-0.935, 0.95, 0.5), Props.mat(Props.GOLD, 0.3, 0.8))

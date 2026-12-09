@@ -1114,3 +1114,13 @@ static func elf(parent: Node3D, pos: Vector3, tunic: Color, hat: Color, present:
 	return {"node": g, "body": body, "head": head, "arm_l": arms[0], "arm_r": arms[1],
 		"leg_l": legs[0], "leg_r": legs[1], "present": held, "eyes": eyes}
 
+
+## The guard: never more than a dark silhouette (head and shoulders), flat against the
+## lit window of its hut. Facing +Z, its middle 7 mm in front of the lit glass. Returns its
+## group (to show or hide it).
+static func guard_silhouette(parent: Node3D, pos: Vector3) -> Node3D:
+	var g := group(parent, pos)
+	var shadow := mat(Color(0.03, 0.02, 0.02), 1.0)
+	sphere(g, 0.11, Vector3(0, 1.43, 0), shadow, Vector3(1.0, 1.2, 0.05))
+	sphere(g, 0.22, Vector3(0, 1.2, 0), shadow, Vector3(1.0, 0.45, 0.03))
+	return g

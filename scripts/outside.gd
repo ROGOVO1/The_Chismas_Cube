@@ -38,10 +38,12 @@ func _process(_delta: float) -> void:
 		return
 	var p := follow_target.global_position
 	snow.global_position = p + Vector3(0, 14, 0)
-	# Deep in the warehouse, the snow outside cannot be seen: it stops falling (and
-	# costs nothing). Back near the door, it falls again at once (as if it never stopped).
+	# Deep in the warehouse (or in the model room), the snow outside cannot be seen: it
+	# stops falling (and costs nothing). Back near the door, it falls again at once (as
+	# if it never stopped).
 	var from_door := Vector2(p.x, p.z - Warehouse.DEPTH / 2.0).length()
-	var hidden := Warehouse.contains(p) and from_door > (SNOW_HIDDEN - 2.0 if not snow.visible else SNOW_HIDDEN)
+	var hidden := ModelRoom.contains(p) or (Warehouse.contains(p) \
+		and from_door > (SNOW_HIDDEN - 2.0 if not snow.visible else SNOW_HIDDEN))
 	if hidden and snow.visible:
 		snow.visible = false
 		snow.emitting = false

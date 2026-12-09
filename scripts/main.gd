@@ -60,6 +60,8 @@ var _held := 0.0    ## 0 -> 1: the cube rises (and a lamp lights it) while it is
 var _cube_light: SpotLight3D
 var _inside := 0.0  ## 0 outside -> 1 in the warehouse (fades the fog and the light)
 var _told_to_order := false
+var model_room: ModelRoom          ## built the first time the elf goes there (Shift + `)
+var _back_from_room := Transform3D()  ## where the elf was before going to the model room
 
 # The mouse in solve mode
 var _drag_start := Vector2.ZERO
@@ -266,6 +268,17 @@ func _build_environment() -> void:
 ## Inside the warehouse it is dark: thick black fog, almost no ambient light. Outside,
 ## the pale winter haze. The two fade into each other at the door.
 func _update_atmosphere(delta: float) -> void:
+	# The model room: bright and clear. No sun (it has its own lights), no fog, no wind.
+	var in_room := ModelRoom.contains(player.position)
+	if sun.visible == in_room:
+		sun.visible = not in_room
+	if in_room:
+		env.fog_density = 0.0
+		env.ambient_light_energy = 0.6
+		var fade := clampf(delta * 2.0, 0.0, 1.0)
+		wind.volume_db = lerpf(wind.volume_db, -60.0, fade)
+		hum.volume_db = lerpf(hum.volume_db, -60.0, fade)
+		return
 	var inside_now := player.is_inside() and mode != Mode.CUTSCENE
 	_inside = move_toward(_inside, 1.0 if inside_now else 0.0, delta * 1.2)
 	_update_sun_shadows()
@@ -645,7 +658,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	if mode == Mode.WALK:
-		if event.is_action_pressed("interact"):
+		if _is_model_room_key(event):
+			_toggle_model_room()
+		elif event.is_action_pressed("interact"):
 			var action := _find_interaction()
 			if action.has("do"):
 				var use: Callable = action["do"]
@@ -697,6 +712,36 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif key.physical_keycode == KEY_QUOTELEFT or key.keycode == KEY_QUOTELEFT:
 			# The ` key (top left, under Esc)
 			cube.debug_solve()
+
+
+## Shift + the top-left key, under Esc (` on a QWERTY keyboard, ² on an AZERTY one)?
+static func _is_model_room_key(event: InputEvent) -> bool:
+	var key := event as InputEventKey
+	return key != null and key.pressed and not key.echo and key.shift_pressed \
+		and (key.physical_keycode == KEY_QUOTELEFT or key.keycode == KEY_QUOTELEFT)
+
+
+## Shift + `: to the model room (every character, each on its plinth: see model_room.gd)...
+## and back to where the elf was.
+func _toggle_model_room() -> void:
+	if ModelRoom.contains(player.position):
+		_teleport(_back_from_room)
+		model_room.visible = false  # (it costs nothing while nobody is in it)
+		_show_message("Back to the game.")
+		return
+	if model_room == null:
+		model_room = ModelRoom.new()
+		add_child(model_room)
+	model_room.visible = true
+	_back_from_room = player.global_transform
+	_teleport(model_room.entrance())
+	_show_message("The model room. Shift + `: back to the game.")
+
+
+func _teleport(to: Transform3D) -> void:
+	player.global_transform = to
+	player.velocity = Vector3.ZERO
+	_inside = 1.0 if player.is_inside() else 0.0  # (there at once: no fade)
 
 
 func _start_drag(screen_pos: Vector2) -> void:
