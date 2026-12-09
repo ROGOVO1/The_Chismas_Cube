@@ -161,6 +161,10 @@ cube's clicks, a victory chime, sleigh bells, the cutscene's typewriter and rumb
 car's engine, its door, the creaking gate, the keypad's beeps, the sliding mat, and the
 reindeer's departure (honk, boing, zoom and a little twinkling star).
 
+The sounds that last (hum, drones) stay easy on the ears, even with headphones: no strong
+pure bass tone throbbing with a close neighbour (it presses on the ears), no high steady
+whine (around 3 kHz, the ear is at its most sensitive), nothing below 30-40 Hz.
+
 ## Performance
 
 The world is built in code from thousands of little boxes, cylinders and spheres. To keep

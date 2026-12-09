@@ -187,12 +187,14 @@ def make_boom():
 
 
 def make_drone():
+    """A dark drone (the intro). Two close tones beat slowly, but one is much softer than
+    the other: a gentle swell, not a throb pressing on the ears. Nothing below 30 Hz."""
     d = 8.0  # every frequency makes a whole number of cycles in 8 s
     t = times(d)
-    x = (np.sin(2 * np.pi * 55.0 * t) + np.sin(2 * np.pi * 55.5 * t)
+    x = (np.sin(2 * np.pi * 55.0 * t) + 0.25 * np.sin(2 * np.pi * 55.5 * t)
          + 0.5 * np.sin(2 * np.pi * 82.5 * t) + 0.25 * np.sin(2 * np.pi * 110.25 * t))
     x *= 0.75 + 0.25 * np.sin(2 * np.pi * 0.25 * t)
-    x += band(noise(d), hi=200) * 2.0
+    x += band(noise(d), lo=30, hi=200) * 2.0
     write_wav("drone", normalize(x, 0.7), loop=True)
 
 
@@ -409,15 +411,18 @@ def make_twinkle():
 # --- The warehouse ----------------------------------------------------------
 
 def make_hum():
-    """The warehouse hums: mains hum, a faint whine and a deep rumble (loop)."""
+    """The warehouse hums: a soft mains hum and a deep rumble (loop). It is heard all the
+    time inside, so it stays easy on the ears: no strong pure tone at 50 Hz throbbing
+    with its neighbour (two close tones of the same strength make the air "pump" every
+    2 s: a pressure on the ears), no high whine (around 3 kHz, the ear is at its most
+    sensitive: a thin steady whistle there tires it within minutes), nothing below 40 Hz."""
     d = 6.0  # every frequency makes a whole number of cycles in 6 s
     t = times(d)
-    x = (np.sin(2 * np.pi * 50.0 * t) + 0.8 * np.sin(2 * np.pi * 50.5 * t)
-         + 0.6 * np.sin(2 * np.pi * 100.0 * t) + 0.3 * np.sin(2 * np.pi * 150.0 * t)
-         + 0.04 * np.sin(2 * np.pi * 3000.0 * t))
+    x = (0.45 * np.sin(2 * np.pi * 50.0 * t) + 0.1 * np.sin(2 * np.pi * 50.5 * t)
+         + 0.6 * np.sin(2 * np.pi * 100.0 * t) + 0.3 * np.sin(2 * np.pi * 150.0 * t))
     x = np.tanh(x * 0.7)
-    x += band(noise(d), lo=25, hi=180) * 3.0
-    x *= 0.85 + 0.15 * np.sin(2 * np.pi * t / d)
+    x += band(noise(d), lo=40, hi=180) * 3.0
+    x *= 0.9 + 0.1 * np.sin(2 * np.pi * t / d)
     write_wav("hum", normalize(x, 0.6), loop=True)
 
 
@@ -523,11 +528,12 @@ def make_vent():
     d = 5.0  # 3 turns of the fan: every frequency makes a whole number of cycles in 5 s
     t = times(d)
     whoom = (0.5 + 0.5 * np.sin(2 * np.pi * 2.4 * t)) ** 2  # a blade goes by 2.4 times a second
-    rumble = band(noise(d), lo=18, hi=90) * (0.55 + 0.45 * whoom)
+    rumble = band(noise(d), lo=30, hi=90) * (0.55 + 0.45 * whoom)  # (nothing below 30 Hz)
     air = band(noise(d), lo=120, hi=700) * (0.25 + 0.75 * whoom)
-    motor = (np.sin(2 * np.pi * 47.0 * t) + 0.7 * np.sin(2 * np.pi * 47.4 * t)
+    # (the motor's two close tones: one much softer, so they do not throb)
+    motor = (np.sin(2 * np.pi * 47.0 * t) + 0.2 * np.sin(2 * np.pi * 47.4 * t)
              + 0.5 * np.sin(2 * np.pi * 94.0 * t) + 0.2 * np.sin(2 * np.pi * 141.0 * t))
-    x = normalize(rumble, 1.0) + normalize(air, 0.5) + normalize(np.tanh(motor * 0.8), 0.3)
+    x = normalize(rumble, 1.0) + normalize(air, 0.5) + normalize(np.tanh(motor * 0.8), 0.15)
     for k in range(3):  # the loose panel
         rattle = band(noise(0.12), lo=300, hi=2500) * np.exp(-times(0.12) / 0.025)
         add(x, rattle * 0.25, (k / 0.6 + 0.4) * SR, circular=True)

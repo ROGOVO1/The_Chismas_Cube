@@ -291,7 +291,7 @@ func _update_atmosphere(delta: float) -> void:
 	var wind_target := -26.0 if mode == Mode.CUTSCENE else lerpf(-9.0, -26.0, t)
 	var k := clampf(delta * 2.0, 0.0, 1.0)
 	wind.volume_db = lerpf(wind.volume_db, wind_target, k)
-	hum.volume_db = lerpf(hum.volume_db, lerpf(-40.0, -14.0 + GameState.dread() * 5.0, t), k)
+	hum.volume_db = lerpf(hum.volume_db, lerpf(-40.0, -18.0 + GameState.dread() * 3.0, t), k)
 	if inside_now and station == Station.EMPTY and not _told_to_order:
 		_told_to_order = true
 		_show_message("Order a cube at the terminal.")
