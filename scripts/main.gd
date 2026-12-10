@@ -1051,8 +1051,8 @@ func _build_walk_hud(root: Control) -> void:
 	var keys := "%s%s%s%s" % [Player.key_label(KEY_W), Player.key_label(KEY_A),
 		Player.key_label(KEY_S), Player.key_label(KEY_D)]
 	hint_label = _full_rect(_label(
-		"%s: walk   |   Mouse: look   |   Shift: run   |   Space: jump   |   %s: use   |   Esc: pause"
-		% [keys, Player.key_label(KEY_E)], 18, Color.WHITE)) as Label
+		"%s: walk   |   Mouse: look   |   Shift: run   |   Space: jump   |   %s: use   |   %s: zoom   |   Esc: pause"
+		% [keys, Player.key_label(KEY_E), Player.key_label(KEY_C)], 18, Color.WHITE)) as Label
 	hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	hint_label.offset_bottom = -24

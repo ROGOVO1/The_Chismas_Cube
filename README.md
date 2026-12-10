@@ -120,6 +120,7 @@ bodies are only animated while they are on screen (every other frame when far aw
 | Look around | Mouse |
 | Run | Shift |
 | Jump | Space |
+| Zoom in a little (hold) | C |
 | Use what you aim at (terminal, cube, mat, code keypad), talk to an elf | E |
 | Get out of the car (on arrival) | E |
 | Get in the reindeer's car and go home (quota met, reindeer called) | E |
@@ -235,9 +236,10 @@ smaller shadows, and draws the 3D at 70 % of the resolution (scaled up with AMD 
 from everything, where every character of the game stands on its own plinth: the elf
 (as it is, carrying a present, staring late at night), the reindeer at its wheel and out of
 its car (on its four legs), the snowman, the guard behind its window and out of it (in his
-fancy black suit). The second row holds characters that are not in the game yet: **Santa
+fancy black suit; he has the detailed body: real eyes with their whites, a nose, lips,
+a jaw, fingers, and his hands folded in front of him like a bodyguard). The second row holds characters that are not in the game yet: **Santa
 Claus** (dirty, patched, hunched, dragging an empty sack), the **lead investigator** (white
-t-shirt, white hair) and five common investigators (trench coats, a forensic suit, a
+t-shirt, long white hair) and five common investigators (trench coats, a forensic suit, a
 flashlight, a camera, a clipboard, a coffee...). In front of each plinth: its name and the function
 that builds it; beside it, a ruler (from the plinth's top, a tick every 10 cm). The floor
 has a line every meter. Shift + `` ` `` again: back to where you were.

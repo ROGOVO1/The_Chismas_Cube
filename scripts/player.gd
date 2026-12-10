@@ -1,6 +1,6 @@
 class_name Player
 extends CharacterBody3D
-## The elf, in first person: walk, run, jump, look around.
+## The elf, in first person: walk, run, jump, look around, zoom (hold C).
 ## QWERTY layout: W A S D to walk (or the arrow keys).
 
 const WALK_SPEED := 3.5
@@ -8,6 +8,8 @@ const SPRINT_SPEED := 6.5
 const JUMP_VELOCITY := 4.2
 const ACCELERATION := 10.0
 const EYE_HEIGHT := 1.55
+const ZOOM := 0.6        ## Holding C narrows the field of view to this part of it
+const ZOOM_TIME := 0.15  ## s to zoom in (or back out)
 
 ## When false, the player cannot move (pause menu, solving the cube...).
 var controls_enabled := true
@@ -15,6 +17,7 @@ var head: Node3D
 var camera: Camera3D
 
 var _pitch := 0.0
+var _zoom := 0.0  ## 0 -> 1 while C is held
 var _bob := 0.0
 var _step_distance := 0.0
 var _was_on_floor := true
@@ -41,7 +44,6 @@ func _ready() -> void:
 	camera.fov = Settings.fov
 	camera.near = 0.05
 	head.add_child(camera)
-	Settings.changed.connect(func(): camera.fov = Settings.fov)  # (the settings panel)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -50,10 +52,19 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		var motion := event as InputEventMouseMotion
 		# screen_relative: the mouse moves at the same speed windowed and fullscreen
-		var sens := 0.0025 * Settings.mouse_sensitivity
+		# (slower while zoomed in, so that the aim stays steady)
+		var sens := 0.0025 * Settings.mouse_sensitivity * camera.fov / Settings.fov
 		rotate_y(-motion.screen_relative.x * sens)
 		_pitch = clampf(_pitch - motion.screen_relative.y * sens, deg_to_rad(-85), deg_to_rad(85))
 		head.rotation.x = _pitch
+
+
+## C held: the view zooms in a little (smoothly), and back out when C is released. The
+## field of view follows the settings (the pause menu can change it).
+func _process(delta: float) -> void:
+	var zooming := controls_enabled and Input.is_action_pressed("zoom")
+	_zoom = move_toward(_zoom, 1.0 if zooming else 0.0, delta / ZOOM_TIME)
+	camera.fov = Settings.fov * lerpf(1.0, ZOOM, smoothstep(0.0, 1.0, _zoom))
 
 
 func _physics_process(delta: float) -> void:
@@ -118,6 +129,7 @@ static func ensure_input_actions() -> void:
 		"sprint": [KEY_SHIFT],
 		"jump": [KEY_SPACE],
 		"interact": [KEY_E],
+		"zoom": [KEY_C],
 	}
 	for action in actions:
 		if InputMap.has_action(action):
