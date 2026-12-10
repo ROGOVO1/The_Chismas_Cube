@@ -233,14 +233,20 @@ smaller shadows, and draws the 3D at 70 % of the resolution (scaled up with AMD 
 
 **Shift + `` ` ``** (while walking) leads to the model room, a bright room far away
 from everything, where every character of the game stands on its own plinth: the elf
-(as it is, carrying a present, staring late at night), the reindeer at its wheel, the
-guard behind its window, the snowman. In front of each plinth: its name and the function
+(as it is, carrying a present, staring late at night), the reindeer at its wheel and out of
+its car (on its four legs), the snowman, the guard behind its window and out of it (in his
+fancy black suit). The second row holds characters that are not in the game yet: **Santa
+Claus** (dirty, patched, hunched, dragging an empty sack), the **lead investigator** (white
+t-shirt, white hair) and five common investigators (trench coats, a forensic suit, a
+flashlight, a camera, a clipboard, a coffee...). In front of each plinth: its name and the function
 that builds it; beside it, a ruler (from the plinth's top, a tick every 10 cm). The floor
 has a line every meter. Shift + `` ` `` again: back to where you were.
 
 To show a new model there, add a line to `_models()` in `scripts/model_room.gd`: its
 name, where it comes from, and a function that builds it (its feet at the origin, facing
-+Z). The room grows by itself (6 models in a row, then a new row behind). It is only
++Z). The room grows by itself (8 models in a row, then a new row behind). The story's
+characters are built in `scripts/characters.gd`; a new common investigator is one more
+line in `Characters.INVESTIGATORS` (its coat, skin, hair, hat, glasses, what it holds). It is only
 built the first time you go there, and hidden while you are not in it: it costs nothing
 to the game.
 
@@ -268,6 +274,7 @@ scripts/outside.gd      The outside (snow, forest, scenery)
 scripts/props.gd        The 3D models (racks, forklift, terminal, elves, bunk beds, car, reindeer, guard...)
 scripts/optimize.gd     Merges still pieces into big meshes, hides far details, fades far lights
 scripts/model_room.gd   The model room (Shift + `): every character on its plinth
+scripts/characters.gd   The story's people: Santa, the guard in his suit, the reindeer, the investigators
 scripts/house.gd        The elf's house, where every day begins (waking up in bed)
 scripts/settings.gd     The player's settings (autoload)
 scripts/settings_panel.gd  The "Settings" panel (menu and pause)

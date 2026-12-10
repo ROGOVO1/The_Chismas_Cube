@@ -5,13 +5,16 @@ extends Node3D
 ## ruler to see its height. Shift + ` goes there, and back to where the elf was
 ## (main.gd). It is only built the first time, and hidden while nobody is in it.
 ##
+## The story's people (Santa, the guard in his suit, the investigators...) come from
+## characters.gd.
+##
 ## To show a new model: add a line to _models() (its name, where it comes from, and a
 ## function of this file that builds it). The room grows by itself to make room for it.
 
 const CENTER := Vector3(0, 0, -1000)  ## far away from the world (which ends 70 m around 0)
 const REACH := 300.0                  ## m around CENTER: "in the model room"
 const SPACING := 3.2                  ## m from one plinth to the next
-const PER_ROW := 6                     ## models in a row (then a new row, behind)
+const PER_ROW := 8                    ## models in a row (then a new row, behind)
 const PLINTH_RADIUS := 0.9
 const PLINTH_TOP := 0.1               ## the models stand this high
 const HEIGHT := 4.5                   ## the ceiling
@@ -62,14 +65,22 @@ func _ready() -> void:
 ## builds it on its plinth (its feet at the origin, facing +Z: toward the visitors)].
 ## Add a line here to show a new one.
 func _models() -> Array:
-	return [
+	var models := [
 		["Elf", "Props.elf()  -  elf.gd", _elf],
 		["Elf carrying a present", "Props.elf()  -  present shown", _elf_carrying],
 		["Elf staring at night", "Props.elf()  -  eyes glowing", _elf_staring],
 		["Reindeer driver", "Props.reindeer_driver()  -  arrival.gd", _reindeer],
-		["Guard", "Props.guard_silhouette()  -  gate.gd", _guard],
+		["Reindeer", "Characters.reindeer()  -  out of its car", _reindeer_standing],
 		["Snowman", "Props.snowman()  -  outside.gd", _snowman],
+		["Guard (at the gate)", "Props.guard_silhouette()  -  gate.gd", _guard],
+		["Guard", "Characters.guard()  -  in his fancy suit", _guard_suit],
+		# The second row: characters that are not in the game yet
+		["Santa Claus", "Characters.santa()", _santa],
+		["Lead investigator", "Characters.lead_investigator()", _lead_investigator],
 	]
+	for entry: Array in Characters.INVESTIGATORS:
+		models.append([entry[0], "Characters.investigator()", _investigator.bind(entry[1])])
+	return models
 
 
 func _elf(g: Node3D) -> void:
@@ -117,6 +128,28 @@ func _guard(g: Node3D) -> void:
 	Props.box(g, Vector3(1.02, 0.72, 0.02), Vector3(0, 1.4, -0.032), Props.mat(Color(0.95, 0.93, 0.88), 0.6))
 	Props.box(g, Vector3(0.9, 0.6, 0.02), Vector3(0, 1.4, -0.017), Props.glow(Color(1.0, 0.8, 0.45), 1.6))
 	Props.guard_silhouette(g, Vector3(0.1, 0, 0))
+
+
+func _guard_suit(g: Node3D) -> void:
+	Characters.guard(g, Vector3.ZERO)
+
+
+func _santa(g: Node3D) -> void:
+	Characters.santa(g, Vector3.ZERO)
+
+
+func _lead_investigator(g: Node3D) -> void:
+	Characters.lead_investigator(g, Vector3.ZERO)
+
+
+## On its four legs, turned a little to show its side (and moved back so it fits).
+func _reindeer_standing(g: Node3D) -> void:
+	var turn := 60.0
+	Characters.reindeer(g, Basis(Vector3.UP, deg_to_rad(turn)) * Vector3(0, 0, -0.18), turn)
+
+
+func _investigator(g: Node3D, look: Dictionary) -> void:
+	Characters.investigator(g, Vector3.ZERO, look)
 
 
 func _snowman(g: Node3D) -> void:
