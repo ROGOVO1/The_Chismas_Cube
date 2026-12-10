@@ -237,10 +237,18 @@ from everything, where every character of the game stands on its own plinth: the
 (as it is, carrying a present, staring late at night), the reindeer at its wheel and out of
 its car (on its four legs), the snowman, the guard behind its window and out of it (in his
 fancy black suit; he has the detailed body: real eyes with their whites, a nose, lips,
-a jaw, fingers, and his hands folded in front of him like a bodyguard). The second row holds characters that are not in the game yet: **Santa
-Claus** (dirty, patched, hunched, dragging an empty sack), the **lead investigator** (white
-t-shirt, long white hair) and five common investigators (trench coats, a forensic suit, a
-flashlight, a camera, a clipboard, a coffee...). In front of each plinth: its name and the function
+a jaw, fingers, and his hands folded in front of him like a bodyguard). The next rows hold the story's people, not in the game yet: **Santa
+Claus** (dirty, patched, hunched, dragging an empty sack), **Mrs. Claus** (a long green
+velvet dress, a red shawl, silver hair in a bun, gold spectacles, a lantern that really
+glows), **Krampus** (the shaggy horned figure of the old Alpine tales: goat legs, glowing
+eyes, a long tongue, bells, a chain, a birch switch, a wicker basket on his back),
+**The Naughty List** (Santa's cursed book, open on its lectern: its rules on the left page,
+names on the right one, some crossed out in red, the last one is yours; the list spills down
+to the floor beside a tipped pot of red ink), a **chimney sweep** (sooty black coat, battered
+top hat, his long brush over his shoulder), a **courier** (orange high-visibility jacket, cap,
+a parcel from the North Pole), a **reporter** (yellow puffy parka, teal beanie and scarf, a
+"24" microphone), the **lead investigator** (white t-shirt, long white hair) and five common
+investigators (trench coats, a forensic suit, a flashlight, a camera, a clipboard, a coffee...). In front of each plinth: its name and the function
 that builds it; beside it, a ruler (from the plinth's top, a tick every 10 cm). The floor
 has a line every meter. Shift + `` ` `` again: back to where you were.
 
@@ -276,7 +284,7 @@ scripts/outside.gd      The outside (snow, forest, scenery)
 scripts/props.gd        The 3D models (racks, forklift, terminal, elves, bunk beds, car, reindeer, guard...)
 scripts/optimize.gd     Merges still pieces into big meshes, hides far details, fades far lights
 scripts/model_room.gd   The model room (Shift + `): every character on its plinth
-scripts/characters.gd   The story's people: Santa, the guard in his suit, the reindeer, the investigators
+scripts/characters.gd   The story's people (Santa, Mrs. Claus, Krampus, the guard, the investigators...), the Naughty List
 scripts/house.gd        The elf's house, where every day begins (waking up in bed)
 scripts/settings.gd     The player's settings (autoload)
 scripts/settings_panel.gd  The "Settings" panel (menu and pause)

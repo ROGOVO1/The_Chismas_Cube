@@ -5,8 +5,8 @@ extends Node3D
 ## ruler to see its height. Shift + ` goes there, and back to where the elf was
 ## (main.gd). It is only built the first time, and hidden while nobody is in it.
 ##
-## The story's people (Santa, the guard in his suit, the investigators...) come from
-## characters.gd.
+## The story's people (Santa, Mrs. Claus, Krampus, the guard in his suit, the
+## investigators...) and Santa's cursed Naughty List come from characters.gd.
 ##
 ## To show a new model: add a line to _models() (its name, where it comes from, and a
 ## function of this file that builds it). The room grows by itself to make room for it.
@@ -74,8 +74,14 @@ func _models() -> Array:
 		["Snowman", "Props.snowman()  -  outside.gd", _snowman],
 		["Guard (at the gate)", "Props.guard_silhouette()  -  gate.gd", _guard],
 		["Guard", "Characters.guard()  -  in his fancy suit", _guard_suit],
-		# The second row: characters that are not in the game yet
+		# The next rows: the story's people (and its cursed book), not in the game yet
 		["Santa Claus", "Characters.santa()", _santa],
+		["Mrs. Claus", "Characters.mrs_claus()", _mrs_claus],
+		["Krampus", "Characters.krampus()", _krampus],
+		["The Naughty List", "Characters.naughty_list()  -  Santa's cursed book", _naughty_list],
+		["Chimney sweep", "Characters.chimney_sweep()", _chimney_sweep],
+		["Courier", "Characters.courier()", _courier],
+		["Reporter", "Characters.reporter()", _reporter],
 		["Lead investigator", "Characters.lead_investigator()", _lead_investigator],
 	]
 	for entry: Array in Characters.INVESTIGATORS:
@@ -140,6 +146,30 @@ func _santa(g: Node3D) -> void:
 
 func _lead_investigator(g: Node3D) -> void:
 	Characters.lead_investigator(g, Vector3.ZERO)
+
+
+func _mrs_claus(g: Node3D) -> void:
+	Characters.mrs_claus(g, Vector3.ZERO)
+
+
+func _krampus(g: Node3D) -> void:
+	Characters.krampus(g, Vector3.ZERO)
+
+
+func _naughty_list(g: Node3D) -> void:
+	Characters.naughty_list(g, Vector3.ZERO)
+
+
+func _chimney_sweep(g: Node3D) -> void:
+	Characters.chimney_sweep(g, Vector3.ZERO)
+
+
+func _courier(g: Node3D) -> void:
+	Characters.courier(g, Vector3.ZERO)
+
+
+func _reporter(g: Node3D) -> void:
+	Characters.reporter(g, Vector3.ZERO)
 
 
 ## On its four legs, turned a little to show its side (and moved back so it fits).
