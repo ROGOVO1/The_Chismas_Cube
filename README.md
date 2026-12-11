@@ -18,7 +18,8 @@ warehouse gets darker and stranger with every delivery.
      button (or **H**) turns the cube one move back toward solved: pressed again and
      again, it solves it.
    - **Normal**: for people who know how to solve a cube. Real scrambles (10 to 50
-     turns), no hint.
+     turns), no hint. (Don't know how? **Benji**, at the warehouse's door, talks you
+     through it on the radio: press **B** at the station. See *Benji Pell, at the door*.)
 
    The mode is chosen each time the game starts (the gold and the cubes are kept).
 
@@ -106,9 +107,11 @@ the front wall stopped then, and so did they. The elves work around them and nev
 - facing them, **Wren**, the nine-year-old genius who caught him, sitting on the floor with
   her cube, a tower of solved cubes beside her; her agents **Ivo Halvard** (navy greatcoat,
   hand raised: "wait"), **Solveig Rask** (her flashlight still shines on Noel) and **Corwin
-  Hale** (he holds a second, identical note); and the task force: **Benji Pell**, the rookie,
-  aiming a revolver, **Dorian Krell** with his handcuffs, **Ida Moss** with her radio, and the
-  huge **Tobias Mogg**, blocking the way out.
+  Hale** (he holds a second, identical note); and the task force: **Dorian Krell** with his
+  handcuffs, **Ida Moss** with her radio, and the huge **Tobias Mogg**, blocking the way out;
+- one empty place: two clean shoe prints in the dust, where the rookie, **Benji Pell**, stood
+  aiming a revolver at Noel. Look at the last page of the note: Ambrose never finished
+  writing his name ("Benji Pe"). He is the only one who walked out (see below).
 
 Look at one of them to know who they are (they do not answer). Look at the note in Ambrose's
 hands and press **E** to read it: its rules on the left page, and on the right one the names
@@ -130,6 +133,50 @@ like a present. Its rules:
 These are original characters: each one plays a part that cat-and-mouse thrillers end
 with (the cornered culprit, the child genius, the zealous follower, the agents, the rookie
 with a gun, the spirit watching), not a copy of any existing one.
+
+### Benji Pell, at the door
+
+Just inside the warehouse's door, on the right, stands **Benji Pell**, the rookie of the last
+night: an open brown jacket, a loosened red tie, messy hair, his revolver back in its holster,
+a little cube in his hands. He turns toward you when you come near. Look at him and press
+**E** to talk: he apologizes, tells what he remembers, and gives tips.
+
+**The first day**, nobody has come in for a long time... When you step through the door, he
+jumps out of the dark, his revolver an inch from your face, lit from below: a flash,
+"FREEZE!", a crash of strings and a screech, the screen shakes. Then he lowers the gun,
+embarrassed, and goes back to his place. It only happens once (it is saved).
+
+**He helps with the cubes.** At the station, press **B** (or the **Ask Benji** button):
+his radio opens on the right of the screen. It reads your cube as it is, says which step of
+a beginner's method you are at, how far along it is ("Cross pieces done: 2 of 4"), and
+exactly how to do it, with the real moves in standard notation (**R U R' U'**...). It
+follows the cube live: after every move, it tells the next thing to do.
+
+- **The method**, built from the bottom up (the camera only circles the cube, so the last
+  steps, with the most moves, are done on the top, where they are easy to see):
+  - 2x2: the bottom layer, the top face (**R U R' U R U2 R'**), the top corners
+    (**R' F R' B2 R F' R' B2 R2**);
+  - 3x3: the bottom cross, the bottom corners (**R U R' U'**), the middle layer
+    (**U R U' R' U' F' U F**, **U' L' U L U F U' F'**), the top cross (**F R U R' U' F'**),
+    the top edges (**R U R' U R U2 R' U**), the top corners' places (**U R U' L' U R' U' L**),
+    their twist (**R' D' R D**);
+  - 4x4 and 5x5: the centers, the edges (paired at the front-left with
+    **Uw' R U R' F R' F' R Uw** and **Dw R U R' F R' F' R Dw'**), then the 3x3's steps, with
+    the 4x4's two parities (**r2 B2 U2 l U2 r' U2 r U2 F2 r F2 l' B2 r2**,
+    **r2 U2 r2 Uw2 r2 u2**) and the 5x5's last-edge parity, which it spots by itself.
+- It uses the colors of your cube ("the yellow cross", "until its white faces up"), and tells
+  which faces you are looking at ("front green, right red, top white").
+- **< Step** and **Step >** read the other steps, **Now** comes back to yours, **Notation**
+  explains the letters and how to do each move with the mouse (R: drag the right column of the
+  front face up; U: drag the top row to the left; F: on the top face, drag the row nearest you
+  to the right...).
+- During the last step, **R' D' R D** mixes the bottom up on purpose: as long as you only turn
+  the top, the bottom and that one side, he stays on that step instead of starting over.
+
+Every sequence he gives was checked on a simulated cube, and a simulated player following his
+written instructions to the letter solved every random cube it was given (400 3x3s, 400 2x2s,
+300 4x4s with parities, 100 5x5s with the edge parity, and paired the edges of 60 4x4s and 60
+5x5s): `python3 tools/check_coach.py` (plain Python 3) runs it again.
 
 ## The elves
 
@@ -164,7 +211,7 @@ bodies are only animated while they are on screen (every other frame when far aw
 | Run | Shift |
 | Jump | Space |
 | Zoom in a little (hold) | C |
-| Use what you aim at (terminal, cube, mat, code keypad), talk to an elf | E |
+| Use what you aim at (terminal, cube, mat, code keypad), talk to an elf or to Benji | E |
 | Get out of the car (on arrival) | E |
 | Get in the reindeer's car and go home (quota met, reindeer called) | E |
 | Pause (resume, settings, menu) | Esc |
@@ -188,6 +235,7 @@ bodies are only animated while they are on screen (every other frame when far aw
 | Zoom | Mouse wheel |
 | Undo | Ctrl+Z |
 | Hint: one move back toward solved (easy mode) | H, or the "Hint" button |
+| Benji's help on the radio: which step, which moves (B again closes it) | B, or the "Ask Benji" button |
 | Leave the station | E |
 | Solve (debug) | `` ` `` (top-left key, under Esc) |
 
@@ -237,8 +285,9 @@ fire, the wind outside, the hum of the warehouse, the heavy drone of the fans (a
 and whispers, conveyor belts, rubber strips flapping,
 the terminal's beeps and printer, a cube crashing into the scrap bin, a buzzing lamp, the
 cube's clicks, a victory chime, sleigh bells, the cutscene's typewriter and rumbles, the
-car's engine, its door, the creaking gate, the keypad's beeps, the sliding mat, and the
-reindeer's departure (honk, boing, zoom and a little twinkling star).
+car's engine, its door, the creaking gate, the keypad's beeps, the sliding mat, the
+reindeer's departure (honk, boing, zoom and a little twinkling star), and Benji's jumpscare
+(a revolver's click, then clashing strings, a screech and a thump).
 
 The sounds that last (hum, drones) stay easy on the ears, even with headphones: no strong
 pure bass tone throbbing with a close neighbour (it presses on the ears), no high steady
@@ -293,7 +342,8 @@ a parcel from the North Pole), a **reporter** (yellow puffy parka, teal beanie a
 "24" microphone), the **lead investigator** (white t-shirt, long white hair) and five common
 investigators (trench coats, a forensic suit, a flashlight, a camera, a clipboard, a coffee...).
 The last rows hold the people of **the last night** (see *The warehouse*), as they stand in
-the warehouse, and the **Christmas Note**, open on a small table by a candle and a pot of
+the warehouse (**Benji Pell** twice: calm, as he waits at the door, and armed, as he was that
+night), and the **Christmas Note**, open on a small table by a candle and a pot of
 green ink. In front of each plinth: its name and the function
 that builds it; beside it, a ruler (from the plinth's top, a tick every 10 cm). The floor
 has a line every meter. Shift + `` ` `` again: back to where you were.
@@ -335,6 +385,8 @@ scripts/model_room.gd   The model room (Shift + `): every character on its plint
 scripts/characters.gd   The story's people (Santa, Mrs. Claus, Krampus, the guard, the investigators...), the Naughty List
 scripts/last_night.gd   The last night: the people frozen in the warehouse's front right corner, the note to read
 scripts/last_night_cast.gd  Their models (Noel, Ambrose, Wren, the agents, the task force, the Yule Shade), the Christmas Note
+scripts/benji.gd        Benji Pell at the door: his two models (calm, armed), the first day's jumpscare, his lines
+scripts/cube_coach.gd   Benji's radio: reads a cube, finds the step it is at, says how to do it (real moves)
 scripts/house.gd        The elf's house, where every day begins (waking up in bed)
 scripts/settings.gd     The player's settings (autoload)
 scripts/settings_panel.gd  The "Settings" panel (menu and pause)
@@ -343,5 +395,6 @@ scripts/rubik_cube.gd   N x N cube (building, turning, "solved" detection)
 scripts/game_state.gd   Money, unlocks, the day and its quota, save (autoload)
 sounds/                 The sounds (.wav)
 tools/generate_sounds.py  Makes the sounds
+tools/check_coach.py    Checks Benji's advice on a simulated cube (a player following it solves random cubes)
 tests/test_cube.gd      Tests: godot --headless --path . -s tests/test_cube.gd
 ```

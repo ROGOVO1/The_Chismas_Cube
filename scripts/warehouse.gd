@@ -7,7 +7,8 @@ extends Node3D
 ## flickering lamps, a dead Christmas tree... and a counter that never stops.
 ## Beyond the racks, the elves' side: workbenches, bunk beds, pallets of presents.
 ## The elves themselves live in elf_crew.gd. In the front right corner, the people of
-## the last night stand where they stood when the clock stopped (last_night.gd).
+## the last night stand where they stood when the clock stopped (last_night.gd). One of
+## them walked out: Benji Pell waits just inside the door (benji.gd).
 ##
 ## Frame: the floor is at y = 0, the warehouse goes from x = -10 to 26 and from
 ## z = -11 to 11. The roll-up door is in the front wall (z = +11), at x = 0. The cube
@@ -123,6 +124,7 @@ var _garland_on: Array[int] = []     ## each garland color: -1 unknown, 0 off, 1
 var _garland_red := -1               ## the garland turned red? (-1: unknown)
 var crew: ElfCrew  ## The elves
 var last_night: LastNight  ## The people who never left (front right corner)
+var benji: Benji  ## The one who walked out (inside, right of the door): he helps with the cubes
 var _time := 0.0
 
 
@@ -152,6 +154,8 @@ func _ready() -> void:
 	add_child(crew)
 	last_night = LastNight.new()
 	add_child(last_night)
+	benji = Benji.new()
+	add_child(benji)
 
 
 ## Is this point inside the warehouse walls?

@@ -8,7 +8,10 @@ extends Node3D
 ##   - Noel, by the wall, a pen raised, grinning; Ambrose beside him, writing names in
 ##     the Christmas Note; the Yule Shade crouched on a crate behind them.
 ##   - Facing them: Wren on the floor with her cube, her agents and the task force
-##     around her; the rookie aims at Noel, Rask's flashlight lights him up.
+##     around her; Rask's flashlight lights Noel up.
+##   - One place is empty: two clean shoe prints in the dust, where the rookie, Benji Pell,
+##     stood aiming at Noel. Ambrose never finished writing his name, so he walked out. He
+##     waits at the warehouse's door now (benji.gd).
 ##
 ## Looking at one of them tells who they are (they do not answer). The Christmas Note, open
 ## in Ambrose's hands, can be read (E: note_read). The Shade's head turns toward the
@@ -28,8 +31,6 @@ const CAST := [
 		"Ambrose Vane, the choirmaster. He was writing their names. He never finished the last one."],
 	["wren", Vector3(0.4, 0, -0.1), NOEL,
 		"Wren, nine years old. She is the one who caught him. She is still solving the same cube."],
-	["benji", Vector3(-1.0, 0, -1.3), NOEL,
-		"Benji Pell, the rookie. His finger has been on the trigger since 11:59."],
 	["krell", Vector3(0.6, 0, -1.6), NOEL,
 		"Inspector Dorian Krell. He came here to put the cuffs on someone."],
 	["halvard", Vector3(1.8, 0, -0.7), NOEL,
@@ -44,6 +45,8 @@ const CAST := [
 		"Tobias Mogg. He stands between them and the door. He always will."],
 	["yule_shade", Vector3(-4.2, 0, 0.6), Vector3(0, 0, -0.3), ""],  # (its text changes: see interaction())
 ]
+## Where Benji Pell stood (from ORIGIN): his shoe prints are left.
+const BENJI_PRINTS := Vector3(-1.0, 0, -1.3)
 const SHADE_TURN := 1.2       ## rad/s: how fast the Shade's head turns (while unseen)
 const SHADE_REACH := 16.0     ## m: it only cares about the player this close
 const SHADE_MAX_YAW := 1.4    ## rad: how far its head can turn, each way
@@ -77,6 +80,7 @@ func _ready() -> void:
 			Props.solid_cylinder(self, 0.45, 0.6, at + Vector3(0, 0.3, 0))
 		else:
 			Props.solid_cylinder(self, 0.28, 1.8, at + Vector3(0, 0.9, 0))
+	_build_prints()
 	Optimize.world(self)  # (only the Shade's head moves)
 
 
@@ -88,8 +92,6 @@ func _build(who: String, at: Vector3) -> Dictionary:
 			return LastNightCast.ambrose(self, at)
 		"wren":
 			return LastNightCast.wren(self, at)
-		"benji":
-			return LastNightCast.benji(self, at)
 		"krell":
 			return LastNightCast.krell(self, at)
 		"halvard":
@@ -103,6 +105,18 @@ func _build(who: String, at: Vector3) -> Dictionary:
 		"mogg":
 			return LastNightCast.mogg(self, at)
 	return LastNightCast.yule_shade(self, at)
+
+
+## Two shoe prints, clean, in the dust: where Benji stood, facing Noel.
+func _build_prints() -> void:
+	var g := Props.group(self, BENJI_PRINTS)
+	g.rotation.y = atan2(NOEL.x - BENJI_PRINTS.x, NOEL.z - BENJI_PRINTS.z)
+	var clean := Props.mat(Color(0.36, 0.36, 0.35), 0.9)
+	for side in [-1, 1]:
+		Props.no_shadow(Props.box(g, Vector3(0.11, 0.002, 0.27), Vector3(side * 0.1, 0.001, 0.04 if side < 0 else 0.0),
+			clean, Vector3(0, side * 4, 0)))
+	_people.append({"head": g.global_position + Vector3(0, 0.05, 0),
+		"text": "Two clean shoe prints in the dust. Someone stood here, aiming at Noel... and walked out."})
 
 
 ## What the player can do here, looking at something (see main.gd's _find_interaction()).

@@ -7,7 +7,8 @@ extends Node3D
 ##
 ## The story's people (Santa, Mrs. Claus, Krampus, the guard in his suit, the
 ## investigators...) and Santa's cursed Naughty List come from characters.gd; the people
-## of the last night and the Christmas Note from last_night_cast.gd.
+## of the last night and the Christmas Note from last_night_cast.gd (Benji Pell twice: calm,
+## as he waits at the warehouse's door, and armed, as he was that night).
 ##
 ## To show a new model: add a line to _models() (its name, where it comes from, and a
 ## function of this file that builds it). The room grows by itself to make room for it.
@@ -97,7 +98,8 @@ func _models() -> Array:
 		["Ivo Halvard", "LastNightCast.halvard()", _halvard],
 		["Solveig Rask", "LastNightCast.rask()", _rask],
 		["Corwin Hale", "LastNightCast.hale()  -  the second note", _hale],
-		["Benji Pell", "LastNightCast.benji()", _benji],
+		["Benji Pell", "LastNightCast.benji(calm)  -  at the door, helps with cubes", _benji],
+		["Benji Pell, that night", "LastNightCast.benji()  -  armed (the jumpscare)", _benji_armed],
 		["Dorian Krell", "LastNightCast.krell()", _krell],
 		["Ida Moss", "LastNightCast.ida()", _ida],
 		["Tobias Mogg", "LastNightCast.mogg()", _mogg],
@@ -231,7 +233,11 @@ func _hale(g: Node3D) -> void:
 
 
 func _benji(g: Node3D) -> void:
-	LastNightCast.benji(g, Vector3.ZERO)
+	LastNightCast.benji(g, Vector3.ZERO, false)
+
+
+func _benji_armed(g: Node3D) -> void:
+	LastNightCast.benji(g, Vector3.ZERO, true)
 
 
 func _krell(g: Node3D) -> void:

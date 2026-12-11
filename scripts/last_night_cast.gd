@@ -15,7 +15,9 @@ extends RefCounted
 ##   Ivo Halvard, Solveig Rask, Corwin Hale ... Wren's agents (Hale holds a second,
 ##                           identical note: one of the two is a fake);
 ##   Benji Pell, Dorian Krell, Ida Moss, Tobias Mogg ... the police task force (the
-##                           rookie aims a revolver at the culprit);
+##                           rookie aimed a revolver at the culprit; Ambrose never finished
+##                           writing his name, so he is the only one who walked out: he
+##                           waits at the warehouse's door now, benji.gd);
 ##   the Yule Shade ........ the spirit who owns the note, crouched on a crate.
 ##
 ## Built like the story's other people (characters.gd, whose helpers they use): their
@@ -488,15 +490,17 @@ static func hale(parent: Node3D, pos: Vector3) -> Dictionary:
 # --- The task force ------------------------------------------------------------------
 
 ## Benji Pell, the rookie: an open brown jacket over a white shirt, his tie loosened and
-## askew, messy brown hair, sweat on his forehead, his eyebrows up. Both arms out, he aims
-## a revolver at the culprit.
-static func benji(parent: Node3D, pos: Vector3) -> Dictionary:
+## askew, messy brown hair, his eyebrows up. armed (that night): sweat on his forehead,
+## both arms out, he aims a revolver at the culprit. Calm (now, at the warehouse's door,
+## benji.gd): the revolver in a holster on his hip, a cube in both hands.
+static func benji(parent: Node3D, pos: Vector3, armed := true) -> Dictionary:
 	var jacket := Props.mat(Color(0.33, 0.27, 0.2), 0.9)
 	var white := Props.mat(Color(0.92, 0.92, 0.9), 0.7)
 	var hair := Color(0.3, 0.18, 0.08)
 	var p := Characters._human(parent, pos, {"skin": Characters.SKIN[0], "shirt": jacket,
 		"trousers": Props.mat(Color(0.25, 0.21, 0.16), 0.9), "shoes": Props.mat(Color(0.12, 0.08, 0.05), 0.5),
-		"hair": hair, "brows": 12.0, "detailed": true, "eyes": Color(0.35, 0.25, 0.15), "lean": -3.0})
+		"hair": hair, "brows": 12.0 if armed else 7.0, "detailed": true, "eyes": Color(0.35, 0.25, 0.15),
+		"lean": -3.0 if armed else 0.0, "tilt": 0.0 if armed else 6.0})
 	var upper: Node3D = p["upper"]
 	var head: Node3D = p["head"]
 	# The open jacket: the white shirt between its two fronts, the tie pulled down
@@ -510,14 +514,32 @@ static func benji(parent: Node3D, pos: Vector3) -> Dictionary:
 	for tuft: Vector3 in [Vector3(0.04, 0.14, 0.03), Vector3(-0.05, 0.135, 0.0), Vector3(0.0, 0.15, -0.05),
 			Vector3(0.06, 0.11, 0.07), Vector3(-0.04, 0.115, 0.08)]:
 		Props.sphere(head, 0.04, tuft, hm, Vector3(1.0, 0.8, 1.0))
-	for drop: Vector3 in [Vector3(-0.05, 0.06, 0.09), Vector3(0.07, 0.03, 0.08)]:
+	var drops := [Vector3(0.06, 0.05, 0.085)]
+	if armed:
+		drops = [Vector3(-0.05, 0.06, 0.09), Vector3(0.07, 0.03, 0.08)]
+	for drop: Vector3 in drops:
 		Props.no_shadow(Props.sphere(head, 0.006, drop, Props.glass(), Vector3(1.0, 1.4, 1.0)))
+	var metal := Props.mat(Color(0.12, 0.12, 0.13), 0.35, 0.8)
+	var wood := Props.mat(Color(0.25, 0.15, 0.08), 0.6)
+	if not armed:
+		# Both hands on a little cube, in front of his belly; the revolver in its holster
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 1225
+		mini_cube(upper, Vector3(0, 0.235, 0.3), 0.06, 3, rng, true, Vector3(-25, 15, 0))
+		Characters._reach(p["arm_r"], p["elbow_r"], Vector3(-0.045, 0.2, 0.3), Vector3(-1, -1, -0.2))
+		Characters._reach(p["arm_l"], p["elbow_l"], Vector3(0.045, 0.2, 0.3), Vector3(1, -1, -0.2))
+		var leather := Props.mat(Color(0.16, 0.09, 0.05), 0.55)
+		var belt := Props.cylinder(upper, 0.178, 0.178, 0.035, Vector3(0, 0.09, 0), leather, Vector3.ZERO, 16)
+		belt.scale.z = 0.68
+		Props.box(upper, Vector3(0.045, 0.13, 0.08), Vector3(-0.2, -0.02, -0.02), leather, Vector3(0, 0, -6))
+		Props.box(upper, Vector3(0.024, 0.06, 0.035), Vector3(-0.205, 0.07, -0.03), wood, Vector3(-15, 0, -6))  # the grip
+		Props.cylinder(upper, 0.017, 0.017, 0.035, Vector3(-0.202, 0.05, 0.005), metal, Vector3(0, 0, -6), 10)
+		return p
 	# Both arms out, the hands together on the revolver
 	Characters._reach(p["arm_r"], p["elbow_r"], Vector3(-0.02, 0.46, 0.56), Vector3(-1, -1, 0))
 	Characters._reach(p["arm_l"], p["elbow_l"], Vector3(0.03, 0.44, 0.53), Vector3(1, -1, 0))
-	var metal := Props.mat(Color(0.12, 0.12, 0.13), 0.35, 0.8)
 	var gun := Props.group(p["elbow_r"], Vector3(0, HAND, 0))
-	Props.box(gun, Vector3(0.022, 0.06, 0.03), Vector3.ZERO, Props.mat(Color(0.25, 0.15, 0.08), 0.6))  # the grip
+	Props.box(gun, Vector3(0.022, 0.06, 0.03), Vector3.ZERO, wood)  # the grip
 	Props.cylinder(gun, 0.018, 0.018, 0.035, Vector3(0, -0.05, 0.03), metal, Vector3.ZERO, 10)  # the cylinder
 	Props.cylinder(gun, 0.007, 0.007, 0.12, Vector3(0, -0.11, 0.04), metal, Vector3.ZERO, 8)  # the barrel
 	return p

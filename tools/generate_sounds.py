@@ -586,6 +586,37 @@ def make_whisper():
     write_wav("whisper", normalize(x, 0.6))
 
 
+def make_scare():
+    """Benji's jumpscare (benji.gd): the click of a revolver's hammer, then everything at
+    once: a cluster of clashing strings, a screech climbing on top, a hit in the chest."""
+    d = 1.8
+    t = times(d)
+    x = np.zeros(len(t))
+    # The strings: sawtooth waves a semitone apart, trembling, fading fast
+    for f in [233.1, 246.9, 261.6, 277.2, 349.2, 370.0, 466.2, 493.9]:
+        wobble = 1 + 0.004 * np.sin(2 * np.pi * rng.uniform(5.0, 7.0) * t + rng.uniform(0, 6.3))
+        phase = np.cumsum(f * wobble) / SR
+        x += (2 * (phase % 1.0) - 1) * 0.25
+    x = band(x, hi=5000) * np.exp(-t / 0.55)
+    # The screech: a rising, scraping tone and a hiss
+    f = 1700 + 900 * (1 - np.exp(-t / 0.3))
+    scrape = np.sign(np.sin(2 * np.pi * np.cumsum(f) / SR)) * 0.5
+    x += band(scrape, lo=1200, hi=7000) * np.exp(-t / 0.4) * 0.8
+    x += band(noise(d), lo=2500, hi=6500) * np.exp(-t / 0.3) * 0.9
+    # The hit: a deep thump
+    low = 60 * np.exp(-t / 0.2) + 40
+    x += np.sin(2 * np.pi * np.cumsum(low) / SR) * np.exp(-t / 0.35) * 1.6
+    x *= np.minimum(1.0, t / 0.004)
+    x = np.tanh(x * 1.6)
+    # The hammer's click, just before
+    click = band(noise(0.03), lo=2500, hi=8000) * decay(int(0.03 * SR), 0.004)
+    out = np.zeros(len(t) + int(0.09 * SR))
+    add(out, click * 0.7, 0)
+    add(out, x, int(0.09 * SR))
+    out *= np.minimum(1.0, (len(out) / SR - times(len(out) / SR)) / 0.2)
+    write_wav("scare", normalize(out, 0.95))
+
+
 if __name__ == "__main__":
     print("Making the sounds in", os.path.normpath(OUT))
     make_click()
@@ -624,3 +655,4 @@ if __name__ == "__main__":
     make_clunk()
     make_hammer()
     make_whisper()
+    make_scare()

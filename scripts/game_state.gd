@@ -48,6 +48,9 @@ var gate_open := false
 ## Easy mode, for people who don't know how to solve a cube: short scrambles, and a
 ## hint that turns the cube back one move at a time. Chosen each time the game starts.
 var easy := false
+## Benji Pell, at the warehouse's door, has already jumped out at the elf (on the first
+## day: benji.gd). He never does it again.
+var met_benji := false
 
 
 func _ready() -> void:
@@ -122,6 +125,11 @@ func mark_arrived() -> void:
 	save_game()
 
 
+func mark_met_benji() -> void:
+	met_benji = true
+	save_game()
+
+
 func mark_gate_open() -> void:
 	arrived = true
 	gate_open = true
@@ -143,6 +151,7 @@ func save_game() -> void:
 	cfg.set_value("game", "easy", easy)
 	cfg.set_value("game", "day", day)
 	cfg.set_value("game", "day_earned", day_earned)
+	cfg.set_value("game", "met_benji", met_benji)
 	cfg.save(SAVE_PATH)
 
 
@@ -165,6 +174,7 @@ func load_game() -> void:
 	day = maxi(_read_int(cfg, "day"), 1)
 	day_earned = _read_int(cfg, "day_earned")
 	easy = cfg.get_value("game", "easy", false) == true
+	met_benji = cfg.get_value("game", "met_benji", false) == true
 
 
 func _read_int(cfg: ConfigFile, key: String) -> int:
@@ -180,6 +190,7 @@ func reset_save() -> void:
 	gate_open = false
 	day = 1
 	day_earned = 0
+	met_benji = false
 	save_game()
 	money_changed.emit(money)
 	day_changed.emit()

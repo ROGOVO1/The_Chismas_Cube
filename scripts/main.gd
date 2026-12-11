@@ -97,6 +97,23 @@ var hint_button: Button  ## (easy mode only)
 var letter_panel: PanelContainer
 var letter_label: Label
 var note_panel: Control  ## the Christmas Note, open (Mode.READING)
+## Benji on the radio, at the station (B): which step of the cube to do, and how
+## (cube_coach.gd). Shown in solve mode, top right, while _radio_open.
+var radio_panel: PanelContainer
+var _radio_open := false
+var _radio_step := -1          ## the step read (-1: the one the cube is at, followed live)
+var _radio_notation := false   ## the notation guide is shown instead of the step
+var _radio_front := Vector3i.ZERO  ## the face in front of the camera, last time it was told
+var _radio_title: Label
+var _radio_view: Label
+var _radio_text: RichTextLabel
+var _radio_notation_button: Button
+var _flash: ColorRect          ## white, for a moment (Benji's scare)
+var _freeze_label: Label       ## "FREEZE!"
+var _scare_tween: Tween
+## cube.history's size when the cube reached the last step (the twist), or -1: see
+## _coach_advice().
+var _twist_start := -1
 var pause_root: Control
 var pause_box: VBoxContainer
 var keypad: KeypadUI
@@ -133,6 +150,11 @@ func _ready() -> void:
 	warehouse.crew.watch_target = player.camera  # the elves stare at the player's eyes
 	warehouse.last_night.watch_target = player.camera  # (and the Yule Shade, when unseen)
 	warehouse.last_night.note_read.connect(_read_note)
+	warehouse.benji.watch_target = player.camera
+	# The first day, Benji is hiding by the door, waiting for the elf to come in (unless
+	# the day starts in the warehouse: the game was left after the gate was opened).
+	warehouse.benji.set_waiting(GameState.day == 1 and not GameState.met_benji
+		and not (GameState.arrived and GameState.gate_open))
 	gate.watch_target = player.camera  # the security camera follows the elf
 
 	solve_camera = Camera3D.new()
@@ -277,6 +299,49 @@ func _on_arrival_gone() -> void:
 		_show_message("Earn %d gold for Santa, then call the reindeer at the terminal." % GameState.quota())
 	else:
 		_show_message("The gate is locked. You need the code...")
+
+
+# --- Benji, at the door -------------------------------------------------------------
+
+## The first day, as the elf steps through the door: Benji jumps out of the dark, his
+## revolver an inch from the elf's face. A flash, a shout, the camera shakes... then black,
+## and he is back at his spot, embarrassed (benji.gd). Only once (GameState.met_benji).
+func _benji_scare() -> void:
+	_set_mode(Mode.CUTSCENE, false)
+	player.velocity = Vector3.ZERO
+	warehouse.benji.scare(player.camera)
+	GameState.mark_met_benji()
+	Sound.play("scare", -1.0)
+	Sound.play("boom", -9.0)
+	_flash.color.a = 0.85
+	_freeze_label.modulate.a = 1.0
+	var t := create_tween()
+	_scare_tween = t
+	t.tween_property(_flash, "color:a", 0.0, 0.35)
+	t.parallel().tween_method(_shake_camera, 1.0, 0.0, 1.4)
+	t.tween_property(_fade, "color:a", 1.0, 0.2)
+	t.parallel().tween_property(_freeze_label, "modulate:a", 0.0, 0.2)
+	t.tween_callback(warehouse.benji.settle)
+	t.tween_interval(0.5)
+	t.tween_property(_fade, "color:a", 0.0, 0.6)
+	t.tween_callback(_after_scare)
+
+
+## The camera trembles, less and less (k: 1 -> 0).
+func _shake_camera(k: float) -> void:
+	var amount := 0.035 * k * k
+	player.camera.h_offset = randf_range(-amount, amount)
+	player.camera.v_offset = randf_range(-amount, amount)
+
+
+func _after_scare() -> void:
+	_scare_tween = null
+	player.camera.h_offset = 0.0
+	player.camera.v_offset = 0.0
+	_set_mode(Mode.WALK, false)
+	_show_message("Benji: \"Sorry! Sorry! I thought you were... never mind. I'm Benji. Benji Pell. "
+		+ "Cubes giving you trouble? Press %s at the station: I'll talk you through it on the radio.\""
+		% Player.key_label(KEY_B), 9.0)
 
 
 # --- The end of the day: the reindeer comes back ---------------------------------------
@@ -464,6 +529,7 @@ func _build_cube(size: int) -> void:
 	cube.rotation = Vector3.ZERO
 	cube.scale = Vector3.ONE * CUBIE_SIZE
 	cube.build(size)
+	_twist_start = -1
 	cube.scramble((EASY_SCRAMBLE_MOVES if GameState.easy else SCRAMBLE_MOVES)[size])
 	cube.set_corruption(GameState.dread())
 	cube_home = Warehouse.STATION_TOP + Vector3(0, HOVER + _cube_width() / 2.0, 0)
@@ -489,6 +555,10 @@ func _on_move_finished() -> void:
 		Sound.play("twist", -6.0, randf_range(0.9, 1.15))
 	if station == Station.READY:
 		send_button.disabled = not cube.is_solved()
+		if radio_panel.visible:
+			_refresh_radio()
+		elif not cube.busy:
+			_coach_advice()  # (follows the last step even with the radio off)
 
 
 # --- The order terminal and the conveyor belts ------------------------------------------
@@ -634,6 +704,7 @@ func _set_mode(new_mode: Mode, with_sound := true) -> void:
 	keypad.visible = mode == Mode.KEYPAD
 	terminal.visible = mode == Mode.TERMINAL
 	note_panel.visible = mode == Mode.READING
+	radio_panel.visible = mode == Mode.SOLVE and _radio_open
 	top_hud.visible = mode != Mode.CUTSCENE
 	_drag_body = null
 	_orbiting = false
@@ -652,6 +723,7 @@ func _set_mode(new_mode: Mode, with_sound := true) -> void:
 		_blend = 0.0
 		solve_camera.global_transform = _blend_from
 		solve_camera.current = true
+		_refresh_radio()
 	_update_controls()
 
 
@@ -676,6 +748,8 @@ func _find_interaction() -> Dictionary:
 	var elf := warehouse.crew.elf_in_sight(player)
 	if elf:
 		return {"text": "talk to the elf", "do": _talk_to.bind(elf)}
+	if warehouse.benji.is_aimed_at(player):
+		return {"text": "talk to Benji", "do": _talk_to_benji}
 	var still := warehouse.last_night.interaction(player)
 	if not still.is_empty():
 		return still
@@ -698,6 +772,10 @@ func _read_note() -> void:
 ## An elf of the crew stops, stares... and answers.
 func _talk_to(elf: Elf) -> void:
 	_show_message("The elf: \"%s\"" % warehouse.crew.talk(elf))
+
+
+func _talk_to_benji() -> void:
+	_show_message("Benji: \"%s\"" % warehouse.benji.talk(), 7.0)
 
 
 ## Is the elf close enough to this point (on the station), and looking at it?
@@ -731,8 +809,13 @@ func _process(delta: float) -> void:
 			cube.position = _cube_center()
 		_update_solve_camera(delta)
 		_update_cube_light()
+		if radio_panel.visible:
+			_update_radio_view(false)
 		return
 	if mode == Mode.WALK:
+		if warehouse.benji.should_scare(player.global_position):
+			_benji_scare()
+			return
 		_update_walk_hud(delta)
 	# The cube floats gently above the station.
 	if station == Station.READY:
@@ -873,9 +956,12 @@ func _unhandled_input(event: InputEvent) -> void:
 				_apply_drag(drag)
 
 	elif event is InputEventKey and event.is_pressed() and not event.is_echo():
+		var key := event as InputEventKey
+		if key.physical_keycode == KEY_B:
+			_toggle_radio()
+			return
 		if station != Station.READY:
 			return  # the cube is already leaving: hands off
-		var key := event as InputEventKey
 		if key.keycode == KEY_Z and key.is_command_or_control_pressed():
 			cube.undo()
 		elif key.physical_keycode == KEY_H and GameState.easy:
@@ -988,6 +1074,7 @@ func _build_ui() -> void:
 
 	_build_walk_hud(root)
 	_build_solve_ui(root)
+	_build_radio_panel(root)
 
 	# Santa's letter
 	letter_panel = PanelContainer.new()
@@ -1014,6 +1101,9 @@ func _build_ui() -> void:
 	message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	message_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	message_label.offset_top = 90
+	message_label.offset_left = 120
+	message_label.offset_right = -120
+	message_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART  # (Benji talks a lot)
 	message_label.modulate.a = 0.0
 	root.add_child(message_label)
 
@@ -1027,6 +1117,17 @@ func _build_ui() -> void:
 	terminal.ordered.connect(_on_order)
 	terminal.reindeer_called.connect(_on_call_reindeer)
 	root.add_child(terminal)
+
+	# Benji's scare: a white flash, and his shout
+	_flash = _full_rect(ColorRect.new()) as ColorRect
+	_flash.color = Color(1, 1, 1, 0)
+	root.add_child(_flash)
+	_freeze_label = _full_rect(UIStyle.label("FREEZE!", 130, Color(0.95, 0.06, 0.05), 16)) as Label
+	_freeze_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_freeze_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_freeze_label.offset_top = 260
+	_freeze_label.modulate.a = 0.0
+	root.add_child(_freeze_label)
 
 	# Black, over the game (the eyes opening, the door of the house)
 	_fade = _full_rect(ColorRect.new()) as ColorRect
@@ -1159,11 +1260,17 @@ func _build_solve_ui(root: Control) -> void:
 
 	status_label = _label("", 22, Color.WHITE)
 	vbox.add_child(status_label)
+	var tools := HBoxContainer.new()
+	tools.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tools.add_theme_constant_override("separation", 12)
+	vbox.add_child(tools)
 	hint_button = UIStyle.button("Hint (H)", 20, Vector2(160, 48))
-	hint_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	hint_button.pressed.connect(_give_hint)
 	hint_button.visible = GameState.easy
-	vbox.add_child(hint_button)
+	tools.add_child(hint_button)
+	var radio := UIStyle.button("Ask Benji (%s)" % Player.key_label(KEY_B), 20, Vector2(200, 48), "")
+	radio.pressed.connect(_toggle_radio)
+	tools.add_child(radio)
 	var bottom := HBoxContainer.new()
 	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bottom.add_theme_constant_override("separation", 12)
@@ -1176,8 +1283,164 @@ func _build_solve_ui(root: Control) -> void:
 	bottom.add_child(leave)
 	bottom.add_child(_label(
 		"Left click + drag on the cube: turn a slice   |   Right click (or drag beside it): orbit\n" +
-		"Wheel: zoom   |   Ctrl+Z: undo   |   %sEsc: pause   |   `: solve (debug)"
-		% ("H: hint   |   " if GameState.easy else ""), 14, Color.WHITE))
+		"Wheel: zoom   |   Ctrl+Z: undo   |   %s%s: Benji's help   |   Esc: pause   |   `: solve (debug)"
+		% ["H: hint   |   " if GameState.easy else "", Player.key_label(KEY_B)], 14, Color.WHITE))
+
+
+## Benji's radio (solve mode, top right): the step the cube is at and how to do it, what
+## the elf is looking at, and the buttons to read the other steps or the notation.
+func _build_radio_panel(root: Control) -> void:
+	radio_panel = PanelContainer.new()
+	radio_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	radio_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	radio_panel.offset_left = -16
+	radio_panel.offset_right = -16
+	radio_panel.offset_top = 16
+	radio_panel.mouse_filter = Control.MOUSE_FILTER_STOP  # (a click on it does not turn the cube)
+	var style := UIStyle.box(Color(0.04, 0.06, 0.07, 0.9), Color(0.55, 0.75, 0.6), 2, 8)
+	style.set_content_margin_all(14)
+	radio_panel.add_theme_stylebox_override("panel", style)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 6)
+	radio_panel.add_child(column)
+	column.add_child(UIStyle.label("RADIO  -  BENJI PELL", 14, Color(0.6, 0.85, 0.65), 4))
+	_radio_title = UIStyle.label("", 21, UIStyle.GOLD, 5)
+	_radio_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_radio_title.custom_minimum_size.x = 440
+	column.add_child(_radio_title)
+	_radio_view = UIStyle.label("", 15, Color(0.7, 0.85, 1.0), 4)
+	column.add_child(_radio_view)
+	_radio_text = RichTextLabel.new()
+	_radio_text.bbcode_enabled = true
+	_radio_text.scroll_active = true
+	_radio_text.custom_minimum_size = Vector2(440, 330)
+	_radio_text.add_theme_font_size_override("normal_font_size", 15)
+	_radio_text.add_theme_font_size_override("bold_font_size", 15)
+	_radio_text.add_theme_font_size_override("italics_font_size", 15)
+	_radio_text.add_theme_color_override("default_color", Color(0.92, 0.92, 0.88))
+	column.add_child(_radio_text)
+	var buttons := HBoxContainer.new()
+	buttons.add_theme_constant_override("separation", 6)
+	column.add_child(buttons)
+	var back := UIStyle.button("< Step", 15, Vector2(80, 34))
+	back.pressed.connect(_radio_browse.bind(-1))
+	buttons.add_child(back)
+	var now := UIStyle.button("Now", 15, Vector2(70, 34))
+	now.pressed.connect(_radio_now)
+	buttons.add_child(now)
+	var next := UIStyle.button("Step >", 15, Vector2(80, 34))
+	next.pressed.connect(_radio_browse.bind(1))
+	buttons.add_child(next)
+	_radio_notation_button = UIStyle.button("Notation", 15, Vector2(110, 34))
+	_radio_notation_button.pressed.connect(_toggle_notation)
+	buttons.add_child(_radio_notation_button)
+	column.add_child(UIStyle.label("%s: close the radio" % Player.key_label(KEY_B), 13, Color(0.75, 0.75, 0.75), 4))
+	radio_panel.visible = false
+	root.add_child(radio_panel)
+
+
+func _toggle_radio() -> void:
+	_radio_open = not _radio_open
+	Sound.play("click", -8.0)
+	radio_panel.visible = mode == Mode.SOLVE and _radio_open
+	if radio_panel.visible:
+		_radio_step = -1
+		_radio_notation = false
+		_refresh_radio()
+
+
+## Reads another step than the one the cube is at (delta: -1 or +1).
+func _radio_browse(delta: int) -> void:
+	if not _cube_readable():
+		return
+	var advice := _coach_advice()
+	var count: int = advice["count"]
+	var from: int = _radio_step if _radio_step >= 0 else mini(advice["index"], count - 1)
+	_radio_step = clampi(from + delta, 0, count - 1)
+	_radio_notation = false
+	_refresh_radio()
+
+
+## Back to the step the cube is at (followed live again).
+func _radio_now() -> void:
+	_radio_step = -1
+	_radio_notation = false
+	_refresh_radio()
+
+
+func _toggle_notation() -> void:
+	_radio_notation = not _radio_notation
+	_refresh_radio()
+
+
+## Can the cube be read now? (Not while a slice turns: its cubies are in another node.)
+func _cube_readable() -> bool:
+	return station == Station.READY and cube.visible and not cube.busy
+
+
+## What Benji says on the radio, for the cube as it is now.
+func _refresh_radio() -> void:
+	if radio_panel == null or not radio_panel.visible:
+		return
+	_radio_notation_button.text = "The step" if _radio_notation else "Notation"
+	if station != Station.READY or not cube.visible:
+		_radio_title.text = "No cube on the station"
+		_radio_view.text = ""
+		_radio_text.text = "Order one at the terminal, and I'll help you with it."
+		return
+	if cube.busy:
+		return  # (called again when the move is over)
+	_update_radio_view(true)
+	if _radio_notation:
+		_radio_title.text = "The moves, and how to turn them"
+		_radio_text.text = CubeCoach.NOTATION
+		return
+	var advice := _coach_advice()
+	var count: int = advice["count"]
+	var at: int = advice["index"]
+	if _radio_step < 0 or _radio_step == at:
+		_radio_title.text = advice["title"] if at >= count \
+			else "Step %d of %d: %s" % [at + 1, count, advice["title"]]
+		_radio_text.text = advice["text"]
+	else:
+		var step := CubeCoach.explain(cube, _radio_step)
+		_radio_title.text = "Step %d of %d: %s" % [_radio_step + 1, count, step["title"]]
+		var where := "it's solved" if at >= count else "at step %d" % (at + 1)
+		_radio_text.text = "[i](Another step. Your cube is %s: \"Now\" goes back to it.)[/i]\n\n%s" \
+			% [where, step["text"]]
+	_radio_text.scroll_to_line(0)
+
+
+## Benji's advice for the cube as it is (CubeCoach.advise()). In the last step, R' D' R D
+## mixes the bottom up on purpose: as long as only the top, the bottom and that one side are
+## turned, he stays on that step instead of starting over from the cross.
+func _coach_advice() -> Dictionary:
+	var advice := CubeCoach.advise(cube)
+	var count: int = advice["count"]
+	var at: int = advice["index"]
+	if current_size == 2 or at >= count:
+		_twist_start = -1
+	elif at == count - 1:
+		if _twist_start < 0 or _twist_start > cube.history.size():
+			_twist_start = cube.history.size()
+	elif CubeCoach.twist_moves_only(cube, _twist_start):
+		return CubeCoach.keep_twisting(cube)
+	else:
+		_twist_start = -1
+	return advice
+
+
+## "You're looking at: front green, right red, top white" (when the camera has moved to
+## another face, or always if forced).
+func _update_radio_view(force: bool) -> void:
+	var look := Vector2(sin(yaw), cos(yaw))  # (from the cube toward the camera)
+	var front := Vector3i(0, 0, 1 if look.y > 0.0 else -1)
+	if absf(look.x) > absf(look.y):
+		front = Vector3i(1 if look.x > 0.0 else -1, 0, 0)
+	if (front == _radio_front and not force) or not _cube_readable():
+		return
+	_radio_front = front
+	_radio_view.text = "You're looking at: " + CubeCoach.view(cube, front)
 
 
 func _build_pause_menu() -> void:
@@ -1221,7 +1484,7 @@ func _set_paused(value: bool) -> void:
 		arrival.set_paused(value)
 	if is_instance_valid(pickup):
 		pickup.set_paused(value)
-	for tween: Tween in [_wake_tween, _home_tween]:
+	for tween: Tween in [_wake_tween, _home_tween, _scare_tween]:
 		if tween and tween.is_valid():
 			if value:
 				tween.pause()
@@ -1280,13 +1543,13 @@ func _set_status(text: String) -> void:
 	status_label.text = text
 
 
-func _show_message(text: String) -> void:
+func _show_message(text: String, seconds := 4.0) -> void:
 	message_label.text = text
 	message_label.modulate.a = 1.0
 	if _message_tween:
 		_message_tween.kill()
 	_message_tween = create_tween()
-	_message_tween.tween_interval(4.0)
+	_message_tween.tween_interval(seconds)
 	_message_tween.tween_property(message_label, "modulate:a", 0.0, 1.0)
 
 
