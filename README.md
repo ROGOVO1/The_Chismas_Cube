@@ -264,6 +264,7 @@ to the game.
 
 ```
 project.godot
+SUMMARY.md              A summary of the game and of how to work on it (for a new session)
 scenes/menu.tscn        Main menu (the starting scene)
 scenes/intro.tscn       Intro cutscene
 scenes/main.tscn        The game
