@@ -8,6 +8,7 @@ extends Node3D
 ##   CUTSCENE : waking up, the ride by car (see arrival.gd), going home.
 ##   KEYPAD   : the gate's code keypad is open.
 ##   TERMINAL : the order terminal's screen is open.
+##   READING  : the Christmas Note is open (last_night.gd). E or Esc closes it.
 ##
 ## A cube's journey: ordered at the terminal -> rides the incoming belt through the
 ## back hatch -> lifted onto the station -> solved -> lowered onto the outgoing belt ->
@@ -18,7 +19,7 @@ extends Node3D
 ## quota of gold is earned -> the reindeer is called at the terminal -> its car waits in
 ## front of the gate -> E on it: home, and the next day begins (the scene starts again).
 
-enum Mode { WALK, SOLVE, CUTSCENE, KEYPAD, TERMINAL }
+enum Mode { WALK, SOLVE, CUTSCENE, KEYPAD, TERMINAL, READING }
 ## Where the cube is
 enum Station { EMPTY, INCOMING, READY, OUTGOING, SCRAPPING }
 
@@ -95,6 +96,7 @@ var send_button: Button
 var hint_button: Button  ## (easy mode only)
 var letter_panel: PanelContainer
 var letter_label: Label
+var note_panel: Control  ## the Christmas Note, open (Mode.READING)
 var pause_root: Control
 var pause_box: VBoxContainer
 var keypad: KeypadUI
@@ -129,6 +131,8 @@ func _ready() -> void:
 	add_child(player)
 	outside.follow_target = player
 	warehouse.crew.watch_target = player.camera  # the elves stare at the player's eyes
+	warehouse.last_night.watch_target = player.camera  # (and the Yule Shade, when unseen)
+	warehouse.last_night.note_read.connect(_read_note)
 	gate.watch_target = player.camera  # the security camera follows the elf
 
 	solve_camera = Camera3D.new()
@@ -629,10 +633,11 @@ func _set_mode(new_mode: Mode, with_sound := true) -> void:
 	solve_ui.visible = mode == Mode.SOLVE
 	keypad.visible = mode == Mode.KEYPAD
 	terminal.visible = mode == Mode.TERMINAL
+	note_panel.visible = mode == Mode.READING
 	top_hud.visible = mode != Mode.CUTSCENE
 	_drag_body = null
 	_orbiting = false
-	if mode == Mode.WALK or mode == Mode.KEYPAD or mode == Mode.TERMINAL:
+	if mode == Mode.WALK or mode == Mode.KEYPAD or mode == Mode.TERMINAL or mode == Mode.READING:
 		player.camera.current = true
 	elif mode == Mode.SOLVE:
 		cube.position = _cube_center()
@@ -671,6 +676,9 @@ func _find_interaction() -> Dictionary:
 	var elf := warehouse.crew.elf_in_sight(player)
 	if elf:
 		return {"text": "talk to the elf", "do": _talk_to.bind(elf)}
+	var still := warehouse.last_night.interaction(player)
+	if not still.is_empty():
+		return still
 	if station == Station.EMPTY and _aims_at(Warehouse.STATION_TOP + Vector3(0, 0.3, 0), 0.6):
 		return {"text": "Empty station: order a cube at the terminal"}
 	if pickup and pickup.is_aimed_at(player):
@@ -679,6 +687,12 @@ func _find_interaction() -> Dictionary:
 	if not outdoors.is_empty():
 		return outdoors
 	return gate.interaction(player)
+
+
+## The Christmas Note, open in Ambrose's hands (last_night.gd): its rules and its names.
+func _read_note() -> void:
+	Sound.play("letter")
+	_set_mode(Mode.READING, false)
 
 
 ## An elf of the crew stops, stares... and answers.
@@ -796,8 +810,8 @@ func _update_solve_camera(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.is_pressed() and not event.is_echo() \
 			and (event as InputEventKey).keycode == KEY_ESCAPE:
-		if (mode == Mode.KEYPAD or mode == Mode.TERMINAL) and not paused:
-			_set_mode(Mode.WALK, false)  # Esc closes the keypad and the terminal
+		if (mode == Mode.KEYPAD or mode == Mode.TERMINAL or mode == Mode.READING) and not paused:
+			_set_mode(Mode.WALK, false)  # Esc closes the keypad, the terminal and the note
 		else:
 			_set_paused(not paused)
 		return
@@ -807,7 +821,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if paused or mode == Mode.CUTSCENE:
 		return  # (in the car, Enter and the mouse are handled by arrival.gd)
 
-	if mode == Mode.KEYPAD or mode == Mode.TERMINAL:
+	if mode == Mode.KEYPAD or mode == Mode.TERMINAL or mode == Mode.READING:
 		if event.is_action_pressed("interact"):
 			_set_mode(Mode.WALK, false)
 		return
@@ -993,6 +1007,8 @@ func _build_ui() -> void:
 	letter_panel.visible = false
 	root.add_child(letter_panel)
 
+	_build_note_panel(root)
+
 	# Short messages at the top of the screen ("The gate is locked...")
 	message_label = _full_rect(_label("", 24, Color(1, 0.95, 0.8))) as Label
 	message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1025,6 +1041,73 @@ func _build_ui() -> void:
 	root.add_child(_day_title)
 
 	_build_pause_menu()
+
+
+## The Christmas Note, open: the rules on the left page, the names on the right one (the
+## last one in red: someone else wrote it). Shown in Mode.READING.
+func _build_note_panel(root: Control) -> void:
+	var panel := PanelContainer.new()
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var cover := StyleBoxFlat.new()
+	cover.bg_color = LastNightCast.NOTE_COVER
+	cover.set_content_margin_all(14)
+	cover.set_corner_radius_all(8)
+	panel.add_theme_stylebox_override("panel", cover)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 8)
+	panel.add_child(column)
+	var spread := HBoxContainer.new()
+	spread.add_theme_constant_override("separation", 4)
+	column.add_child(spread)
+	var red := Color(0.55, 0.04, 0.06)
+	var left := _note_page(spread)
+	left.add_child(_note_text("CHRISTMAS NOTE", 30, LastNightCast.NOTE_COVER))
+	left.add_child(_note_text("How to use it", 20, red))
+	var rules := _note_text(LastNightCast.note_rules_text(), 17, LastNightCast.NOTE_INK)
+	rules.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	rules.custom_minimum_size.x = 400
+	left.add_child(rules)
+	var right := _note_page(spread)
+	for name_written: String in LastNightCast.NOTE_NAMES:
+		right.add_child(_note_text(name_written, 22, LastNightCast.NOTE_INK))
+	var spacer := Control.new()
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right.add_child(spacer)
+	right.add_child(_note_text(LastNightCast.NOTE_LAST_NAME, 26, red))
+	var hint := _note_text("%s: close" % Player.key_label(KEY_E), 16, Color(0.8, 0.85, 0.8))
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(hint)
+	panel.visible = false
+	root.add_child(panel)
+	note_panel = panel
+
+
+## A page of the open note (a column on cream paper), in `spread`.
+func _note_page(spread: HBoxContainer) -> VBoxContainer:
+	var page := PanelContainer.new()
+	var paper := StyleBoxFlat.new()
+	paper.bg_color = LastNightCast.NOTE_PAGE
+	paper.set_content_margin_all(22)
+	paper.set_corner_radius_all(3)
+	page.add_theme_stylebox_override("panel", paper)
+	page.custom_minimum_size = Vector2(440, 520)
+	spread.add_child(page)
+	var lines := VBoxContainer.new()
+	lines.add_theme_constant_override("separation", 10)
+	page.add_child(lines)
+	return lines
+
+
+## Ink on the note's paper (no outline).
+func _note_text(text: String, font_size: int, color: Color) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", font_size)
+	l.add_theme_color_override("font_color", color)
+	return l
 
 
 ## The crosshair, the "E: ..." prompt and the controls reminder.

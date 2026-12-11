@@ -53,6 +53,7 @@
 4. **Elves**: 7 elves with a simple AI (work, fetch presents, rest, warm their hands at a fire). They stop and stare at the player and talk when spoken to (E). They get creepier as Santa's letters get stranger (eyes glowing in the end).
 5. **The world:**
    - the dark warehouse (flickering lamps, fans, racks, forklift, lockers, "SANTA IS WATCHING");
+   - **the last night** (`last_night.gd`), in the warehouse's front right corner: 11 people frozen since the clock stopped at 23:59 (see below);
    - the snowy outside (forest, snowmen with carrot noses that fall off, a frozen pond, footprints leading to an abandoned elf hat);
    - the road;
    - the yard (fence, gate, a security camera that follows you, the guard's hut).
@@ -90,6 +91,13 @@
   - `_hair(style)`: short, slick, long, ponytail, messy, bald;
   - `_fedora`, `_flat_cap`, `_baseball_cap`, `_glasses`, `_mustache`, `_hold`.
 
+## The last night (in the warehouse)
+- Asked for: the cast of a famous anime's final warehouse showdown, and a "Christmas Note" inspired by its notebook. Made as **original** characters playing the same kinds of parts, with original names, looks and rules.
+- Noel Ashgrove (the culprit, "the Snow Judge"), Ambrose Vane (his follower, writing in the note), the Yule Shade (the spirit who owns the note, on a crate; its head turns toward the player only while unseen), Wren (the child genius, sitting with a cube), her agents Ivo Halvard, Solveig Rask (a flashlight with a real light), Corwin Hale (a second note), and the task force Benji Pell (revolver), Dorian Krell (handcuffs), Ida Moss (radio), Tobias Mogg.
+- Looking at someone shows who they are. E on the note in Ambrose's hands opens it (`Mode.READING` in main.gd, `_build_note_panel()`); E or Esc closes it.
+- The Christmas Note: `LastNightCast.NOTE_RULES` (6 rules), `NOTE_NAMES`, `NOTE_LAST_NAME` (in red: Noel). Models: `christmas_note()` (closed), `christmas_note_open()`, `note_table()` (model room).
+- All of them are also in the model room.
+
 ## Main files
 | File | What it does |
 |---|---|
@@ -106,6 +114,7 @@
 | `scripts/elf.gd`, `scripts/elf_crew.gd` | the elves |
 | `scripts/props.gd` | 3D model primitives and props |
 | `scripts/characters.gd` | story characters |
+| `scripts/last_night.gd`, `scripts/last_night_cast.gd` | the last night: the frozen scene in the warehouse, its people, the Christmas Note |
 | `scripts/model_room.gd` | the model room |
 | `scripts/optimize.gd` | performance |
 | `scripts/rubik_cube.gd` | N×N cube logic |
@@ -118,4 +127,5 @@
 ## Open ideas / next steps
 - Put the Naughty List in the game, for example on the table in the elf's house.
 - Bring the new characters (Santa, Mrs. Claus, Krampus, the investigators...) into the story and the levels.
-- Test everything in Godot: the latest features (the day loop, the pickup car, zoom, all the new models) have never been run in the engine.
+- The last night: maybe let the player take the Christmas Note, or make the Shade come for "one last name" on a late day.
+- Test everything in Godot: the latest features (the day loop, the pickup car, zoom, all the new models, the last night) have never been run in the engine.
