@@ -63,7 +63,7 @@
    - **C (hold) to zoom a little**;
    - E to use or talk, Esc to pause, F11 for fullscreen.
    - At the station: left-drag turns a slice, right-drag orbits, the wheel zooms, Ctrl+Z undoes, H gives a hint, **B opens Benji's radio**.
-   - Debug: ` solves the cube; Shift+` goes to the model room.
+   - Debug: ` solves the cube; Shift+` goes to the model room; Shift+\ meets today's quota (`GameState.debug_meet_quota()`: `day_earned = quota()`, gold unchanged; any mode but pause and cutscenes).
 7. **Settings**: volume, music, brightness, mouse sensitivity, FOV (60 to 110°), graphics quality (Low, Medium or High), fullscreen, erase save.
 8. **Performance** (`optimize.gd`):
    - static meshes merged in 10 m chunks;

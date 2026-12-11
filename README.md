@@ -217,6 +217,7 @@ bodies are only animated while they are on screen (every other frame when far aw
 | Pause (resume, settings, menu) | Esc |
 | Fullscreen | F11 |
 | Go to the model room, and back (debug) | Shift + `` ` `` (top-left key, under Esc) |
+| Meet today's quota at once (debug; also at the station and the terminal) | Shift + `\` |
 
 **At the order terminal**:
 

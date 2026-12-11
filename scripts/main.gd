@@ -903,6 +903,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if paused or mode == Mode.CUTSCENE:
 		return  # (in the car, Enter and the mouse are handled by arrival.gd)
+	if _is_quota_key(event):
+		_debug_meet_quota()
+		return
 
 	if mode == Mode.KEYPAD or mode == Mode.TERMINAL or mode == Mode.READING:
 		if event.is_action_pressed("interact"):
@@ -969,6 +972,27 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif key.physical_keycode == KEY_QUOTELEFT or key.keycode == KEY_QUOTELEFT:
 			# The ` key (top left, under Esc)
 			cube.debug_solve()
+
+
+## Shift + \ (debug: today's quota is met)? The \ key by its place on a QWERTY keyboard
+## (above Enter), or by its letter.
+static func _is_quota_key(event: InputEvent) -> bool:
+	var key := event as InputEventKey
+	return key != null and key.pressed and not key.echo and key.shift_pressed \
+		and (key.physical_keycode == KEY_BACKSLASH or key.keycode == KEY_BACKSLASH)
+
+
+## Debug: today's quota is met at once (GameState.debug_meet_quota()), so the reindeer can
+## be called at the terminal.
+func _debug_meet_quota() -> void:
+	if GameState.quota_met():
+		_show_message("Debug: today's quota is already met.")
+		return
+	GameState.debug_meet_quota()  # (the HUD follows: day_changed)
+	Sound.play("twinkle", -6.0)
+	_show_message("Debug: today's quota is met. Call the reindeer at the terminal to go home.")
+	if mode == Mode.TERMINAL:
+		_open_terminal()  # (its screen shows it, and its call button lights up)
 
 
 ## Shift + the top-left key, under Esc (` on a QWERTY keyboard, ² on an AZERTY one)?

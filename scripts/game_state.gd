@@ -106,6 +106,16 @@ func quota_met() -> bool:
 	return day_earned >= quota()
 
 
+## Debug (Shift + \ in the game): today's quota counts as met, as if enough cubes had been
+## sent to Santa. The gold itself does not change.
+func debug_meet_quota() -> void:
+	if quota_met():
+		return
+	day_earned = quota()
+	save_game()
+	day_changed.emit()
+
+
 ## The elf went home: tomorrow starts in bed again.
 func next_day() -> void:
 	day += 1
