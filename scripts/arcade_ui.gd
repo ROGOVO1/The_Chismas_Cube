@@ -64,12 +64,21 @@ var _last_gold := 0
 var _rng := RandomNumberGenerator.new()
 var _font: Font
 var _snow: Array[Vector2] = []
+var _screen: Control  ## the cabinet's screen: the game is drawn on it, cut at its edges
+var _c: CanvasItem    ## what is being drawn on (this control, or the screen)
 
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_font = ThemeDB.fallback_font
+	_c = self
+	_screen = Control.new()
+	_screen.clip_contents = true
+	_screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_screen.draw.connect(_draw_screen)
+	add_child(_screen)
+	resized.connect(queue_redraw)
 	_rng.randomize()
 	for i in 40:
 		_snow.append(Vector2(_rng.randf(), _rng.randf()))
@@ -80,6 +89,7 @@ func open() -> void:
 	best = GameState.arcade_best
 	_state = State.TITLE
 	queue_redraw()
+	_screen.queue_redraw()
 
 
 func is_running() -> bool:
@@ -164,6 +174,7 @@ func _process(delta: float) -> void:
 	if _state == State.RUN:
 		_step(minf(delta, 0.05))
 	queue_redraw()
+	_screen.queue_redraw()
 
 
 func _step(delta: float) -> void:
@@ -302,7 +313,7 @@ func _screen_rect() -> Rect2:
 ## Where a point of the tracks is on the screen. x: across (a track is 1), y: up (m), z:
 ## ahead of the elf. Returns [position, scale].
 func _project(r: Rect2, x: float, y: float, z: float) -> Array:
-	var s := Z_CAM / (maxf(z, -Z_CAM + 0.2) + Z_CAM)
+	var s := Z_CAM / (maxf(z, -1.2) + Z_CAM)
 	var horizon := r.position.y + r.size.y * 0.4
 	var feet := r.position.y + r.size.y * 0.9
 	var lane_w := r.size.x * 0.24
@@ -311,25 +322,37 @@ func _project(r: Rect2, x: float, y: float, z: float) -> Array:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.75))
+	_c = self
+	_c.draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.75))
 	var r := _screen_rect()
 	# The cabinet around the screen: a neon frame, the marquee above, the controls below
 	var bezel := r.grow(28.0)
-	draw_rect(bezel, Color(0.06, 0.04, 0.1))
-	draw_rect(bezel, PINK, false, 4.0)
-	draw_rect(r.grow(6.0), TEAL, false, 2.0)
+	_c.draw_rect(bezel, Color(0.06, 0.04, 0.1))
+	_c.draw_rect(bezel, PINK, false, 4.0)
+	_c.draw_rect(r.grow(6.0), TEAL, false, 2.0)
 	_text("ELF EXPRESS '96", Vector2(bezel.get_center().x, bezel.position.y - 16.0), 34, YELLOW, true)
 	_text("LEFT/RIGHT (A/D): change track    UP/W/SPACE: jump    DOWN/S: slide    ESC: leave",
 		Vector2(bezel.get_center().x, bezel.end.y + 30.0), 17, Color(0.85, 0.85, 0.95), true)
 	_text("%d coins = 1 gold for Santa (it counts for the quota)" % COINS_PER_GOLD,
 		Vector2(bezel.get_center().x, bezel.end.y + 54.0), 15, GOLD, true)
+	# The screen itself is a child that cuts everything at its edges
+	_screen.position = r.position
+	_screen.size = r.size
+
+
+## The game's picture, on the screen (in the screen's own space: (0, 0) is its corner).
+func _draw_screen() -> void:
+	_c = _screen
+	var r := Rect2(Vector2.ZERO, _screen.size)
+	_c.draw_rect(r, SKY_TOP)
 	_draw_world(r)
 	_draw_hud(r)
 	# Scanlines, like an old screen
-	var y := r.position.y
+	var y := 0.0
 	while y < r.end.y:
-		draw_line(Vector2(r.position.x, y), Vector2(r.end.x, y), Color(0, 0, 0, 0.13), 1.0)
+		_c.draw_line(Vector2(0.0, y), Vector2(r.end.x, y), Color(0, 0, 0, 0.13), 1.0)
 		y += 3.0
+	_c = self
 
 
 func _draw_world(r: Rect2) -> void:
@@ -338,33 +361,34 @@ func _draw_world(r: Rect2) -> void:
 	var bands := 14
 	for i in bands:
 		var a := float(i) / bands
-		draw_rect(Rect2(r.position.x, r.position.y + a * (horizon - r.position.y), r.size.x,
+		_c.draw_rect(Rect2(r.position.x, r.position.y + a * (horizon - r.position.y), r.size.x,
 			(horizon - r.position.y) / bands + 1.0), SKY_TOP.lerp(SKY_LOW, a))
 	var sun := Vector2(r.get_center().x, horizon)
 	var sun_r := r.size.y * 0.17
-	draw_circle(sun, sun_r, Color(1.0, 0.75, 0.25))
-	for k in 5:
-		var sy := sun.y - sun_r * (0.15 + k * 0.17)
-		draw_rect(Rect2(sun.x - sun_r, sy, sun_r * 2.0, 2.0 + k * 1.5), SKY_LOW.lerp(SKY_TOP, 0.2 + k * 0.1))
-	draw_rect(Rect2(r.position.x, horizon - 2.0, r.size.x, r.end.y - horizon + 2.0), GROUND)
+	_c.draw_circle(sun, sun_r, Color(1.0, 0.75, 0.25))
+	for k in 5:  # gaps across its lower half (only inside the circle)
+		var dy := sun_r * (0.08 + k * 0.1)
+		var half := sqrt(maxf(sun_r * sun_r - dy * dy, 0.0))
+		_c.draw_rect(Rect2(sun.x - half, sun.y - dy, half * 2.0, 2.0 + (4 - k) * 1.2), SKY_LOW)
+	_c.draw_rect(Rect2(r.position.x, horizon - 2.0, r.size.x, r.end.y - horizon + 2.0), GROUND)
 	for i in 14:
 		var px := r.position.x + (i + 0.5) / 14.0 * r.size.x
 		var ph := r.size.y * (0.05 + 0.04 * sin(i * 2.3))
 		var pine := PackedVector2Array([Vector2(px - ph * 0.4, horizon), Vector2(px, horizon - ph), Vector2(px + ph * 0.4, horizon)])
-		draw_colored_polygon(pine, Color(0.05, 0.02, 0.1))
-		draw_line(Vector2(px - ph * 0.12, horizon - ph * 0.7), Vector2(px + ph * 0.12, horizon - ph * 0.7), Color(0.9, 0.9, 1.0, 0.5), 2.0)
+		_c.draw_colored_polygon(pine, Color(0.05, 0.02, 0.1))
+		_c.draw_line(Vector2(px - ph * 0.12, horizon - ph * 0.7), Vector2(px + ph * 0.12, horizon - ph * 0.7), Color(0.9, 0.9, 1.0, 0.5), 2.0)
 	# Falling snow
 	for flake in _snow:
 		var fx := r.position.x + fmod(flake.x + sin(_clock * 0.7 + flake.y * 9.0) * 0.02, 1.0) * r.size.x
 		var fy := r.position.y + fmod(flake.y + _clock * 0.08, 1.0) * r.size.y
-		draw_circle(Vector2(fx, fy), 1.5, Color(1, 1, 1, 0.6))
+		_c.draw_circle(Vector2(fx, fy), 1.5, Color(1, 1, 1, 0.6))
 	# The tracks: their ties scroll, candy-striped rails
 	var offset := fmod(_distance, 2.0)
 	var z := Z_FAR - offset
 	while z > -1.5:
 		var a: Vector2 = _project(r, -1.6, 0.0, z)[0]
 		var b: Vector2 = _project(r, 1.6, 0.0, z)[0]
-		draw_line(a, b, Color(0.3, 0.15, 0.35), maxf(1.0, 6.0 * Z_CAM / (z + Z_CAM)))
+		_c.draw_line(a, b, Color(0.3, 0.15, 0.35), maxf(1.0, 6.0 * Z_CAM / (z + Z_CAM)))
 		z -= 2.0
 	for lane in [-1, 0, 1]:
 		for side in [-1, 1]:
@@ -376,7 +400,7 @@ func _draw_world(r: Rect2) -> void:
 				var next_z := maxf(zz - 1.5, -1.5)
 				var p: Vector2 = _project(r, x, 0.0, next_z)[0]
 				var stripe := (int(floor((_distance + next_z) / 1.5)) % 2) == 0
-				draw_line(prev, p, Color(0.95, 0.95, 0.95) if stripe else Color(0.9, 0.1, 0.2), maxf(1.0, 4.0 * Z_CAM / (next_z + Z_CAM)))
+				_c.draw_line(prev, p, Color(0.95, 0.95, 0.95) if stripe else Color(0.9, 0.1, 0.2), maxf(1.0, 4.0 * Z_CAM / (next_z + Z_CAM)))
 				prev = p
 				zz = next_z
 				seg += 1
@@ -398,7 +422,7 @@ func _draw_world(r: Rect2) -> void:
 func _draw_thing(r: Rect2, t: Dictionary) -> void:
 	var lane: float = float(t["lane"])
 	var z: float = t["z"]
-	if z > Z_FAR or z < -2.0:
+	if z > Z_FAR or z + _length(t) < -0.9:
 		return
 	match int(t["kind"]):
 		Kind.COIN:
@@ -409,10 +433,10 @@ func _draw_thing(r: Rect2, t: Dictionary) -> void:
 			var unit: float = pr[1]
 			var spin := absf(cos(_clock * 5.0 + z * 0.3))
 			var rad := unit * 0.16
-			draw_set_transform(p, 0.0, Vector2(maxf(spin, 0.15), 1.0))
-			draw_circle(Vector2.ZERO, rad, GOLD)
-			draw_circle(Vector2.ZERO, rad * 0.7, Color(1.0, 0.92, 0.45))
-			draw_set_transform(Vector2.ZERO)
+			_c.draw_set_transform(p, 0.0, Vector2(maxf(spin, 0.15), 1.0))
+			_c.draw_circle(Vector2.ZERO, rad, GOLD)
+			_c.draw_circle(Vector2.ZERO, rad * 0.7, Color(1.0, 0.92, 0.45))
+			_c.draw_set_transform(Vector2.ZERO)
 		Kind.GIFTS:
 			_draw_box(r, lane, z, 0.8, 0.75, 0.65, Color(0.2, 0.75, 0.35), YELLOW)
 			_draw_box(r, lane + 0.08, z + 0.1, 0.5, 0.4, 0.75, Color(0.85, 0.15, 0.3), TEAL, 0.65)
@@ -422,16 +446,16 @@ func _draw_thing(r: Rect2, t: Dictionary) -> void:
 			var rr: Vector2 = _project(r, lane + 0.45, 0.0, z)[0]
 			var top_r: Vector2 = _project(r, lane + 0.45, 1.7, z)[0]
 			var w := maxf(2.0, (rr.x - l.x) * 0.08)
-			draw_line(l, top_l, Color(0.95, 0.95, 0.95), w)
-			draw_line(rr, top_r, Color(0.95, 0.95, 0.95), w)
+			_c.draw_line(l, top_l, Color(0.95, 0.95, 0.95), w)
+			_c.draw_line(rr, top_r, Color(0.95, 0.95, 0.95), w)
 			var bar_low: Vector2 = _project(r, lane - 0.5, 0.75, z)[0]
 			var bar_high: Vector2 = _project(r, lane + 0.5, 1.7, z)[0]
 			var bar := Rect2(bar_low.x, bar_high.y, bar_high.x - bar_low.x, bar_low.y - bar_high.y)
-			draw_rect(bar, Color(0.95, 0.95, 0.95))
+			_c.draw_rect(bar, Color(0.95, 0.95, 0.95))
 			var stripes := 6
 			for k in stripes:
 				if k % 2 == 0:
-					draw_rect(Rect2(bar.position.x + bar.size.x * k / stripes, bar.position.y, bar.size.x / stripes, bar.size.y),
+					_c.draw_rect(Rect2(bar.position.x + bar.size.x * k / stripes, bar.position.y, bar.size.x / stripes, bar.size.y),
 						Color(0.9, 0.1, 0.2))
 			if z < 25.0:
 				_text("SLIDE", bar.get_center() + Vector2(0, bar.size.y * 0.15), int(clampf(bar.size.y * 0.5, 8, 40)),
@@ -442,36 +466,36 @@ func _draw_thing(r: Rect2, t: Dictionary) -> void:
 			var lamp_l: Vector2 = _project(r, lane - 0.25, 0.45, z)[0]
 			var lamp_r: Vector2 = _project(r, lane + 0.25, 0.45, z)[0]
 			var unit: float = _project(r, lane, 0.0, z)[1]
-			draw_circle(lamp_l, unit * 0.08, YELLOW)
-			draw_circle(lamp_r, unit * 0.08, YELLOW)
+			_c.draw_circle(lamp_l, unit * 0.08, YELLOW)
+			_c.draw_circle(lamp_r, unit * 0.08, YELLOW)
 			var win_a: Vector2 = _project(r, lane - 0.3, 1.35, z)[0]
 			var win_b: Vector2 = _project(r, lane + 0.3, 0.95, z)[0]
-			draw_rect(Rect2(win_a, win_b - win_a), TEAL.darkened(0.3))
+			_c.draw_rect(Rect2(win_a, win_b - win_a), TEAL.darkened(0.3))
 
 
 ## A box on a track, seen from the front: its top, then its front.
 func _draw_box(r: Rect2, lane: float, z: float, width: float, height: float, length: float, color: Color,
 		trim: Color, lift := 0.0) -> void:
 	var hw := width / 2.0
-	var near_z := maxf(z, -Z_CAM + 0.3)
+	var near_z := maxf(z, -0.9)  # (closer, it would fill the screen)
 	var far_z := z + length
 	var top := PackedVector2Array([
 		_project(r, lane - hw, lift + height, far_z)[0], _project(r, lane + hw, lift + height, far_z)[0],
 		_project(r, lane + hw, lift + height, near_z)[0], _project(r, lane - hw, lift + height, near_z)[0]])
-	draw_colored_polygon(top, color.lightened(0.25))
+	_c.draw_colored_polygon(top, color.lightened(0.25))
 	# The side facing the middle of the screen
 	var side_x := lane + (hw if lane < 0.0 else -hw)
 	if absf(lane) > 0.1:
 		var side := PackedVector2Array([
 			_project(r, side_x, lift, near_z)[0], _project(r, side_x, lift, far_z)[0],
 			_project(r, side_x, lift + height, far_z)[0], _project(r, side_x, lift + height, near_z)[0]])
-		draw_colored_polygon(side, color.darkened(0.3))
+		_c.draw_colored_polygon(side, color.darkened(0.3))
 	var a: Vector2 = _project(r, lane - hw, lift + height, near_z)[0]
 	var b: Vector2 = _project(r, lane + hw, lift, near_z)[0]
 	var front := Rect2(a, b - a)
-	draw_rect(front, color)
-	draw_rect(front, trim, false, maxf(1.0, front.size.x * 0.04))
-	draw_line(Vector2(front.get_center().x, front.position.y), Vector2(front.get_center().x, front.end.y), trim,
+	_c.draw_rect(front, color)
+	_c.draw_rect(front, trim, false, maxf(1.0, front.size.x * 0.04))
+	_c.draw_line(Vector2(front.get_center().x, front.position.y), Vector2(front.get_center().x, front.end.y), trim,
 		maxf(1.0, front.size.x * 0.08))
 
 
@@ -481,46 +505,46 @@ func _draw_elf(r: Rect2) -> void:
 	var ground: Array = _project(r, _x, 0.0, 0.0)
 	var g: Vector2 = ground[0]
 	var unit: float = ground[1]
-	draw_set_transform(g, 0.0, Vector2(1.0, 0.3))
-	draw_circle(Vector2.ZERO, unit * 0.22, Color(0, 0, 0, 0.45))
-	draw_set_transform(Vector2.ZERO)
+	_c.draw_set_transform(g, 0.0, Vector2(1.0, 0.3))
+	_c.draw_circle(Vector2.ZERO, unit * 0.22, Color(0, 0, 0, 0.45))
+	_c.draw_set_transform(Vector2.ZERO)
 	var base: Vector2 = _project(r, _x, _y, 0.0)[0]
 	var u := unit * 0.5
 	var lean := (float(_lane) - _x) * -0.25
 	var sliding := _slide > 0.0 and _y <= 0.0
 	var squash := 0.55 if sliding else 1.0
-	draw_set_transform(base, lean, Vector2(1.0, squash))
+	_c.draw_set_transform(base, lean, Vector2(1.0, squash))
 	var run := sin(_clock * 18.0) if _y <= 0.0 and not sliding else 0.6
 	# The skates and the legs
 	for side in [-1, 1]:
 		var foot := Vector2(side * u * 0.2, -u * 0.05 - (run * side if _y <= 0.0 else 0.3) * u * 0.08)
-		draw_line(foot + Vector2(0, -u * 0.05), foot + Vector2(side * u * 0.05, -u * 0.55), Color(0.85, 0.15, 0.2), u * 0.14)
-		draw_rect(Rect2(foot + Vector2(-u * 0.14, -u * 0.08), Vector2(u * 0.28, u * 0.1)), Color(0.95, 0.95, 0.95))
-		draw_circle(foot + Vector2(-u * 0.08, u * 0.02), u * 0.04, PINK)
-		draw_circle(foot + Vector2(u * 0.08, u * 0.02), u * 0.04, PINK)
+		_c.draw_line(foot + Vector2(0, -u * 0.05), foot + Vector2(side * u * 0.05, -u * 0.55), Color(0.85, 0.15, 0.2), u * 0.14)
+		_c.draw_rect(Rect2(foot + Vector2(-u * 0.14, -u * 0.08), Vector2(u * 0.28, u * 0.1)), Color(0.95, 0.95, 0.95))
+		_c.draw_circle(foot + Vector2(-u * 0.08, u * 0.02), u * 0.04, PINK)
+		_c.draw_circle(foot + Vector2(u * 0.08, u * 0.02), u * 0.04, PINK)
 	# The tunic, the belt, the arms
 	var body := PackedVector2Array([Vector2(-u * 0.3, -u * 0.5), Vector2(u * 0.3, -u * 0.5), Vector2(u * 0.2, -u * 1.15),
 		Vector2(-u * 0.2, -u * 1.15)])
-	draw_colored_polygon(body, Color(0.15, 0.6, 0.25))
-	draw_rect(Rect2(-u * 0.28, -u * 0.68, u * 0.56, u * 0.08), Color(0.1, 0.07, 0.05))
-	draw_rect(Rect2(-u * 0.05, -u * 0.69, u * 0.1, u * 0.1), GOLD)
+	_c.draw_colored_polygon(body, Color(0.15, 0.6, 0.25))
+	_c.draw_rect(Rect2(-u * 0.28, -u * 0.68, u * 0.56, u * 0.08), Color(0.1, 0.07, 0.05))
+	_c.draw_rect(Rect2(-u * 0.05, -u * 0.69, u * 0.1, u * 0.1), GOLD)
 	for side in [-1, 1]:
 		var hand := Vector2(side * u * 0.45, -u * (0.75 + run * side * 0.15))
-		draw_line(Vector2(side * u * 0.2, -u * 1.08), hand, Color(0.15, 0.6, 0.25), u * 0.12)
-		draw_circle(hand, u * 0.07, Color(0.95, 0.8, 0.68))
+		_c.draw_line(Vector2(side * u * 0.2, -u * 1.08), hand, Color(0.15, 0.6, 0.25), u * 0.12)
+		_c.draw_circle(hand, u * 0.07, Color(0.95, 0.8, 0.68))
 	# The scarf, flying behind
-	draw_line(Vector2(-u * 0.05, -u * 1.15), Vector2(u * 0.35, -u * (1.25 + sin(_clock * 12.0) * 0.05)), TEAL, u * 0.1)
+	_c.draw_line(Vector2(-u * 0.05, -u * 1.15), Vector2(u * 0.35, -u * (1.25 + sin(_clock * 12.0) * 0.05)), TEAL, u * 0.1)
 	# The head, the pointy ears, the hat
 	var head := Vector2(0, -u * 1.35)
-	draw_circle(head, u * 0.22, Color(0.95, 0.8, 0.68))
+	_c.draw_circle(head, u * 0.22, Color(0.95, 0.8, 0.68))
 	for side in [-1, 1]:
-		draw_colored_polygon(PackedVector2Array([head + Vector2(side * u * 0.18, -u * 0.05), head + Vector2(side * u * 0.4, -u * 0.18),
+		_c.draw_colored_polygon(PackedVector2Array([head + Vector2(side * u * 0.18, -u * 0.05), head + Vector2(side * u * 0.4, -u * 0.18),
 			head + Vector2(side * u * 0.2, u * 0.08)]), Color(0.95, 0.78, 0.66))
-	draw_colored_polygon(PackedVector2Array([head + Vector2(-u * 0.24, -u * 0.08), head + Vector2(u * 0.24, -u * 0.08),
+	_c.draw_colored_polygon(PackedVector2Array([head + Vector2(-u * 0.24, -u * 0.08), head + Vector2(u * 0.24, -u * 0.08),
 		head + Vector2(u * 0.3, -u * 0.6)]), Color(0.85, 0.12, 0.15))
-	draw_rect(Rect2(head + Vector2(-u * 0.26, -u * 0.14), Vector2(u * 0.52, u * 0.08)), Color(0.97, 0.97, 0.97))
-	draw_circle(head + Vector2(u * 0.3, -u * 0.6), u * 0.08, Color(0.97, 0.97, 0.97))
-	draw_set_transform(Vector2.ZERO)
+	_c.draw_rect(Rect2(head + Vector2(-u * 0.26, -u * 0.14), Vector2(u * 0.52, u * 0.08)), Color(0.97, 0.97, 0.97))
+	_c.draw_circle(head + Vector2(u * 0.3, -u * 0.6), u * 0.08, Color(0.97, 0.97, 0.97))
+	_c.draw_set_transform(Vector2.ZERO)
 
 
 func _draw_hud(r: Rect2) -> void:
@@ -535,7 +559,7 @@ func _draw_hud(r: Rect2) -> void:
 	if _banner_time > 0.0 and _state == State.RUN:
 		_text(_banner, mid - Vector2(0, r.size.y * 0.18), int(big * 1.6), YELLOW, true)
 	if _state == State.TITLE:
-		draw_rect(Rect2(r.position.x, mid.y - r.size.y * 0.2, r.size.x, r.size.y * 0.4), Color(0, 0, 0, 0.55))
+		_c.draw_rect(Rect2(r.position.x, mid.y - r.size.y * 0.2, r.size.x, r.size.y * 0.4), Color(0, 0, 0, 0.55))
 		_text("ELF EXPRESS '96", mid - Vector2(0, r.size.y * 0.08), int(big * 1.7), PINK, true)
 		_text("Dodge the toy trains, jump the presents, slide under the gates.", mid + Vector2(0, r.size.y * 0.0),
 			int(big * 0.55), Color.WHITE, true)
@@ -543,7 +567,7 @@ func _draw_hud(r: Rect2) -> void:
 		if fmod(_clock, 1.0) < 0.6:
 			_text("PRESS SPACE", mid + Vector2(0, r.size.y * 0.15), big, YELLOW, true)
 	elif _state == State.OVER:
-		draw_rect(Rect2(r.position.x, mid.y - r.size.y * 0.2, r.size.x, r.size.y * 0.4), Color(0, 0, 0, 0.6))
+		_c.draw_rect(Rect2(r.position.x, mid.y - r.size.y * 0.2, r.size.x, r.size.y * 0.4), Color(0, 0, 0, 0.6))
 		_text("CRASH!", mid - Vector2(0, r.size.y * 0.09), int(big * 1.7), PINK, true)
 		_text("%d coins  ->  +%d gold for Santa" % [_coins, _last_gold], mid + Vector2(0, r.size.y * 0.0), int(big * 0.7),
 			GOLD, true)
@@ -560,6 +584,6 @@ func _text(value: String, at: Vector2, font_size: int, color: Color, centered: b
 	if centered:
 		var w := _font.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 		pos.x -= w / 2.0
-	draw_string_outline(_font, pos, value, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, maxi(2, font_size / 8),
+	_c.draw_string_outline(_font, pos, value, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, maxi(2, font_size / 8),
 		Color(0.03, 0.01, 0.06))
-	draw_string(_font, pos, value, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+	_c.draw_string(_font, pos, value, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)

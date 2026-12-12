@@ -400,10 +400,11 @@ func _build_frame() -> void:
 	var left_x := X_MIN + WALL / 2.0          # -9.85, the inner face of the left wall
 	var inner_w := WIDTH - WALL                # from one side wall to the other
 	var inner_z := DEPTH / 2.0 - WALL / 2.0   # 10.85
-	# Three girders along z, held by columns (on the elves' side, out of their aisles)
+	# Three girders along z, held by columns (on the elves' side, out of their aisles; none
+	# in the break corner behind the terminal, party_corner.gd)
 	for x in [-5.0, 5.0, 15.0]:
 		Props.box(self, Vector3(0.3, 0.5, inner_z * 2.0), Vector3(x, HEIGHT - 0.5, 0), steel)
-	for c in [Vector2(-5.0, -5.5), Vector2(-5.0, 3.0), Vector2(5.0, -5.5), Vector2(5.0, 3.0),
+	for c in [Vector2(-5.0, -5.5), Vector2(-5.0, 3.0), Vector2(5.0, 3.0),
 			Vector2(15.0, -4.0), Vector2(15.0, 4.5)]:
 		_column(Vector3(c.x, 0, c.y), HEIGHT - 0.75)
 	# Cross beams right under the roof, every 3.5 m

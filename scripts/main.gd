@@ -703,7 +703,7 @@ func _set_mode(new_mode: Mode, with_sound := true) -> void:
 	terminal.visible = mode == Mode.TERMINAL
 	arcade.visible = mode == Mode.ARCADE
 	radio_panel.visible = mode == Mode.SOLVE and _radio_open
-	top_hud.visible = mode != Mode.CUTSCENE
+	top_hud.visible = mode != Mode.CUTSCENE and mode != Mode.ARCADE  # (the arcade covers the screen)
 	_drag_body = null
 	_orbiting = false
 	if mode == Mode.WALK or mode == Mode.KEYPAD or mode == Mode.TERMINAL or mode == Mode.ARCADE:
