@@ -51,6 +51,8 @@ var easy := false
 ## Benji Pell, at the warehouse's door, has already jumped out at the elf (on the first
 ## day: benji.gd). He never does it again.
 var met_benji := false
+## The arcade game of the break corner (arcade_ui.gd): its best distance, in m.
+var arcade_best := 0
 
 
 func _ready() -> void:
@@ -133,6 +135,17 @@ func mark_arrived() -> void:
 	save_game()
 
 
+## The arcade's coins, turned into gold: it counts for the day's quota, like a cube.
+## best: the best distance run so far.
+func earn_from_arcade(gold: int, best: int) -> void:
+	arcade_best = maxi(arcade_best, best)
+	if gold > 0:
+		day_earned += gold  # (before the money: the HUD reads both)
+		day_changed.emit()
+		add_money(gold)
+	save_game()
+
+
 func mark_met_benji() -> void:
 	met_benji = true
 	save_game()
@@ -160,6 +173,7 @@ func save_game() -> void:
 	cfg.set_value("game", "day", day)
 	cfg.set_value("game", "day_earned", day_earned)
 	cfg.set_value("game", "met_benji", met_benji)
+	cfg.set_value("game", "arcade_best", arcade_best)
 	cfg.save(SAVE_PATH)
 
 
@@ -183,6 +197,7 @@ func load_game() -> void:
 	day_earned = _read_int(cfg, "day_earned")
 	easy = cfg.get_value("game", "easy", false) == true
 	met_benji = cfg.get_value("game", "met_benji", false) == true
+	arcade_best = _read_int(cfg, "arcade_best")
 
 
 func _read_int(cfg: ConfigFile, key: String) -> int:
@@ -199,6 +214,7 @@ func reset_save() -> void:
 	day = 1
 	day_earned = 0
 	met_benji = false
+	arcade_best = 0
 	save_game()
 	money_changed.emit(money)
 	day_changed.emit()

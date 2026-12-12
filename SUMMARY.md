@@ -53,6 +53,7 @@
 4. **Elves**: 7 elves with a simple AI (work, fetch presents, rest, warm their hands at a fire). They stop and stare at the player and talk when spoken to (E). They walk like cartoons (bouncy hop, squash and stretch, waddle). They get creepier as Santa's letters get stranger (eyes glowing in the end).
 5. **The world:**
    - the dark warehouse (flickering lamps, fans, racks, forklift, lockers, "SANTA IS WATCHING");
+   - **the break corner** (`party_corner.gd`), behind the order terminal: a 90s party (mirror ball, colored lights, neon sign, beanbags, pizza, boombox playing the "party" loop) and an arcade cabinet. E on its screen opens **ELF EXPRESS '96** (`arcade_ui.gd`, `Mode.ARCADE` in main.gd): an original endless runner (3 tracks; toy trains to dodge, presents to jump, candy-cane gates to slide under). The longer the run, the more coins (longer lines, more often, coin rushes every 30 s). At the crash, 10 coins = 1 gold, counted for the quota (`GameState.earn_from_arcade()`); the best distance is saved (`arcade_best`). Made for players who can't solve a cube;
    - **Benji Pell** (`benji.gd`), just inside the door: the first day's jumpscare, and the cube coach (see below);
    - the snowy outside (forest, snowmen with carrot noses that fall off, a frozen pond, footprints leading to an abandoned elf hat);
    - the road;
@@ -117,6 +118,7 @@
 | `scripts/props.gd` | 3D model primitives and props |
 | `scripts/characters.gd` | story characters |
 | `scripts/benji.gd` | Benji Pell at the door: two models, the day-1 jumpscare, his lines |
+| `scripts/party_corner.gd`, `scripts/arcade_ui.gd` | the 90s break corner behind the terminal, and its arcade runner |
 | `scripts/cube_coach.gd` | Benji's radio: which step a cube is at and how to do it |
 | `tools/check_coach.py` | checks the coach on a simulated cube (Python) |
 | `scripts/model_room.gd` | the model room |

@@ -617,6 +617,72 @@ def make_scare():
     write_wav("scare", normalize(out, 0.95))
 
 
+
+# --- The break corner (a 90s party) and its arcade game ---------------------
+
+def make_party():
+    """An original 90s dance loop: four-on-the-floor kick, offbeat open hats, claps,
+    a bouncy bass and a bright synth stab chord progression (8 bars, 126 BPM)."""
+    bpm = 126.0
+    beat = 60.0 / bpm
+    bars = 8
+    buf = np.zeros(int(bars * 4 * beat * SR))
+    t_kick = times(0.28)
+    kick = np.sin(2 * np.pi * (45 + 110 * np.exp(-t_kick * 28)) * t_kick) * np.exp(-t_kick * 9)
+    clap = band(noise(0.18), 900, 5000) * decay(int(0.18 * SR), 0.05)
+    hat = band(noise(0.09), 6000, None) * decay(int(0.09 * SR), 0.03)
+    # Chords (root notes in MIDI): Am - F - C - G, one bar each, twice
+    roots = [57, 53, 48, 55, 57, 53, 48, 55]
+    for bar in range(bars):
+        root = roots[bar]
+        for b in range(4):
+            start = (bar * 4 + b) * beat * SR
+            add(buf, kick * 0.9, start, circular=True)
+            add(buf, hat * 0.25, start + beat / 2 * SR, circular=True)
+            if b in (1, 3):
+                add(buf, clap * 0.35, start, circular=True)
+            # The bass: octave jumps on eighth notes
+            for e in range(2):
+                f = midi(root - 12 + (12 if e == 1 else 0))
+                tb = times(beat / 2 * 0.9)
+                note = np.sign(np.sin(2 * np.pi * f * tb)) * 0.5 + np.sin(2 * np.pi * f * tb) * 0.5
+                note *= np.exp(-tb * 6)
+                add(buf, band(note, None, 900) * 0.35, start + e * beat / 2 * SR, circular=True)
+        # Synth stabs: the chord on the offbeats of beats 2 and 4, then a little lift
+        third = 3 if root in (57,) else 4
+        chord = [root + 12, root + 12 + third, root + 19]
+        for when in (1.5, 3.5, 3.75):
+            ts = times(beat * 0.35)
+            stab = sum(np.sign(np.sin(2 * np.pi * midi(n) * ts)) + 0.5 * np.sin(2 * np.pi * midi(n) * 1.005 * ts)
+                       for n in chord)
+            stab *= np.exp(-ts * 10)
+            add(buf, band(stab, 200, 4000) * 0.08, (bar * 4 + when) * beat * SR, circular=True)
+    write_wav("party", normalize(np.tanh(buf * 1.2), 0.7), loop=True)
+
+
+def make_coin():
+    t = times(0.18)
+    f = np.where(t < 0.06, midi(83), midi(88))
+    x = np.sign(np.sin(2 * np.pi * f * t)) * np.exp(-t * 14)
+    write_wav("coin", normalize(band(x, None, 6000), 0.4))
+
+
+def make_jump():
+    t = times(0.22)
+    f = 300 + 900 * t / 0.22
+    phase = 2 * np.pi * np.cumsum(f) / SR
+    x = np.sign(np.sin(phase)) * np.exp(-t * 9)
+    write_wav("jump", normalize(band(x, None, 5000), 0.4))
+
+
+def make_crash():
+    t = times(0.7)
+    f = 400 * np.exp(-t * 4) + 60
+    phase = 2 * np.pi * np.cumsum(f) / SR
+    x = np.sign(np.sin(phase)) * 0.5 + band(noise(0.7), 200, 3000) * 0.8
+    x *= np.exp(-t * 4.5)
+    write_wav("crash", normalize(x, 0.7))
+
 if __name__ == "__main__":
     print("Making the sounds in", os.path.normpath(OUT))
     make_click()
@@ -656,3 +722,7 @@ if __name__ == "__main__":
     make_hammer()
     make_whisper()
     make_scare()
+    make_party()
+    make_coin()
+    make_jump()
+    make_crash()

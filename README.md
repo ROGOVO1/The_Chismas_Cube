@@ -89,6 +89,24 @@ other half belongs to the **elves**.
 Ordering a new cube while one is still waiting on the station throws that one into the
 **scrap bin**.
 
+### The break corner
+
+Behind the order terminal, for when a cube gets the better of you ("CUBE GOT YOU DOWN?
+TAKE A BREAK!"): a little **90s party**. A purple carpet covered in neon confetti, a
+mirror ball turning under the roof with colored lights circling around it, streamers,
+balloons, two beanbags, a low table (a half-eaten pizza, soda cans, a cassette, a lava
+lamp, glow sticks), a boombox playing a dance loop, and a neon sign: "BREAK CORNER  ~
+totally rad since '96 ~". Late at night, the tape starts to drag...
+
+And an arcade cabinet: aim at its screen and press **E** to play **ELF EXPRESS '96**, an
+endless runner. An elf on roller skates races down three candy-striped tracks through the
+snowy night: change track to dodge the runaway toy trains, jump over the stacks of
+presents, slide under the candy-cane gates, and pick up the coins. The longer you last,
+the faster it goes... and **the more coins appear**: longer lines of them, more often, arcs
+over the presents, a second line later on, and every 30 seconds a **COIN RUSH** (coins on
+every track). When you crash, **every 10 coins become 1 gold** for Santa, and it counts for
+the day's quota: a way to earn gold without solving a cube. The best distance is saved.
+
 ### Benji Pell, at the door
 
 Just inside the warehouse's door, on the right, stands **Benji Pell**, a rookie investigator
@@ -184,6 +202,16 @@ bodies are only animated while they are on screen (every other frame when far aw
 | Call the reindeer (once the day's quota is met) | Click the button, or R |
 | Close the terminal | Esc or E |
 
+**At the arcade cabinet** (ELF EXPRESS '96):
+
+| Action | Control |
+|---|---|
+| Start a run | Space or Enter |
+| Change track | Left / Right, or A / D (Q / D on AZERTY) |
+| Jump | Up, W (Z on AZERTY) or Space |
+| Slide (or drop fast from a jump) | Down or S |
+| Leave (a run in progress ends, its coins are paid) | Esc (or E between runs) |
+
 **At the station**:
 
 | Action | Control |
@@ -244,8 +272,10 @@ and whispers, conveyor belts, rubber strips flapping,
 the terminal's beeps and printer, a cube crashing into the scrap bin, a buzzing lamp, the
 cube's clicks, a victory chime, sleigh bells, the cutscene's typewriter and rumbles, the
 car's engine, its door, the creaking gate, the keypad's beeps, the sliding mat, the
-reindeer's departure (honk, boing, zoom and a little twinkling star), and Benji's jumpscare
-(a revolver's click, then clashing strings, a screech and a thump).
+reindeer's departure (honk, boing, zoom and a little twinkling star), Benji's jumpscare
+(a revolver's click, then clashing strings, a screech and a thump), and the break corner's
+90s dance loop (kick, claps, hats, a bouncy bass and synth stabs) with the arcade game's
+coin, jump and crash bleeps.
 
 The sounds that last (hum, drones) stay easy on the ears, even with headphones: no strong
 pure bass tone throbbing with a close neighbour (it presses on the ears), no high steady
@@ -329,6 +359,8 @@ scripts/pickup.gd       The end of the day: the reindeer's car comes back to tak
 scripts/gate.gd         The fence, the gate, the code keypad, the mat, the guard's hut
 scripts/keypad_ui.gd    The code keypad (on screen)
 scripts/terminal_ui.gd  The order terminal's screen
+scripts/party_corner.gd The break corner behind the terminal: a 90s party and its arcade cabinet
+scripts/arcade_ui.gd    ELF EXPRESS '96, the cabinet's endless runner (drawn in code); its coins become gold
 scripts/player.gd       The elf (first-person movement)
 scripts/warehouse.gd    The warehouse (walls, belts, station, lamps, furniture...)
 scripts/elf_crew.gd     The elves' crew: aisles, places, jobs, paths

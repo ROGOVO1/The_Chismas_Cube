@@ -8,6 +8,7 @@ extends Node3D
 ##   CUTSCENE : waking up, the ride by car (see arrival.gd), going home.
 ##   KEYPAD   : the gate's code keypad is open.
 ##   TERMINAL : the order terminal's screen is open.
+##   ARCADE   : the break corner's arcade game is open (arcade_ui.gd). Esc leaves.
 ##
 ## A cube's journey: ordered at the terminal -> rides the incoming belt through the
 ## back hatch -> lifted onto the station -> solved -> lowered onto the outgoing belt ->
@@ -18,7 +19,7 @@ extends Node3D
 ## quota of gold is earned -> the reindeer is called at the terminal -> its car waits in
 ## front of the gate -> E on it: home, and the next day begins (the scene starts again).
 
-enum Mode { WALK, SOLVE, CUTSCENE, KEYPAD, TERMINAL }
+enum Mode { WALK, SOLVE, CUTSCENE, KEYPAD, TERMINAL, ARCADE }
 ## Where the cube is
 enum Station { EMPTY, INCOMING, READY, OUTGOING, SCRAPPING }
 
@@ -116,6 +117,7 @@ var pause_root: Control
 var pause_box: VBoxContainer
 var keypad: KeypadUI
 var terminal: TerminalUI
+var arcade: ArcadeUI  ## ELF EXPRESS '96, in the break corner (Mode.ARCADE)
 var message_label: Label
 var _message_tween: Tween
 var _hint_time := 14.0
@@ -699,11 +701,12 @@ func _set_mode(new_mode: Mode, with_sound := true) -> void:
 	solve_ui.visible = mode == Mode.SOLVE
 	keypad.visible = mode == Mode.KEYPAD
 	terminal.visible = mode == Mode.TERMINAL
+	arcade.visible = mode == Mode.ARCADE
 	radio_panel.visible = mode == Mode.SOLVE and _radio_open
 	top_hud.visible = mode != Mode.CUTSCENE
 	_drag_body = null
 	_orbiting = false
-	if mode == Mode.WALK or mode == Mode.KEYPAD or mode == Mode.TERMINAL:
+	if mode == Mode.WALK or mode == Mode.KEYPAD or mode == Mode.TERMINAL or mode == Mode.ARCADE:
 		player.camera.current = true
 	elif mode == Mode.SOLVE:
 		cube.position = _cube_center()
@@ -736,6 +739,8 @@ func _find_interaction() -> Dictionary:
 		return {"text": "solve the %dx%d cube" % [current_size, current_size], "do": _set_mode.bind(Mode.SOLVE)}
 	if _aims_at_terminal():
 		return {"text": "use the order terminal", "do": _open_terminal}
+	if warehouse.party.is_aimed_at(player):
+		return {"text": "play ELF EXPRESS '96", "do": _open_arcade}
 	if house:
 		var home := house.interaction(player)
 		if not home.is_empty():
@@ -770,6 +775,31 @@ func _aims_at(point: Vector3, radius: float) -> bool:
 	if Vector2(to_point.x, to_point.z).length() > USE_DISTANCE:
 		return false
 	return player.aims_at_point(point, radius, USE_DISTANCE + 1.0)
+
+
+# --- The break corner's arcade ------------------------------------------------------------
+
+func _open_arcade() -> void:
+	arcade.open()
+	_set_mode(Mode.ARCADE)
+
+
+## Leaving the cabinet (in the middle of a run, what was picked up is paid).
+func _close_arcade() -> void:
+	arcade.stop()
+	_set_mode(Mode.WALK, false)
+
+
+## A run is over: its coins become gold for Santa (they count for the quota).
+func _on_arcade_paid(gold: int, coins: int) -> void:
+	var was_met := GameState.quota_met()
+	GameState.earn_from_arcade(gold, arcade.best)
+	if gold > 0:
+		Sound.play("solved", -8.0)
+		_show_message("ELF EXPRESS '96: %d coins, +%d gold for Santa." % [coins, gold])
+	if not was_met and GameState.quota_met():
+		Sound.play("twinkle", -6.0)
+		_show_message("Quota met! Call the reindeer at the terminal to go home.")
 
 
 ## The terminal is used from the front only, close to it, looking at its screen.
@@ -879,7 +909,9 @@ func _update_solve_camera(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.is_pressed() and not event.is_echo() \
 			and (event as InputEventKey).keycode == KEY_ESCAPE:
-		if (mode == Mode.KEYPAD or mode == Mode.TERMINAL) and not paused:
+		if mode == Mode.ARCADE and not paused:
+			_close_arcade()
+		elif (mode == Mode.KEYPAD or mode == Mode.TERMINAL) and not paused:
 			_set_mode(Mode.WALK, false)  # Esc closes the keypad and the terminal
 		else:
 			_set_paused(not paused)
@@ -897,6 +929,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.is_action_pressed("interact"):
 			_set_mode(Mode.WALK, false)
 		return
+	if mode == Mode.ARCADE:
+		if event.is_action_pressed("interact") and not arcade.is_running():
+			_close_arcade()
+		return  # (the game reads its own keys)
 
 	if mode == Mode.WALK:
 		if _is_model_room_key(event):
@@ -1125,6 +1161,11 @@ func _build_ui() -> void:
 	terminal.ordered.connect(_on_order)
 	terminal.reindeer_called.connect(_on_call_reindeer)
 	root.add_child(terminal)
+
+	arcade = ArcadeUI.new()
+	arcade.visible = false
+	arcade.paid.connect(_on_arcade_paid)
+	root.add_child(arcade)
 
 	# Benji's scare: a white flash, and his shout
 	_flash = _full_rect(ColorRect.new()) as ColorRect
@@ -1421,6 +1462,7 @@ func _build_pause_menu() -> void:
 
 func _set_paused(value: bool) -> void:
 	paused = value
+	arcade.paused = value
 	if is_instance_valid(arrival):
 		arrival.set_paused(value)
 	if is_instance_valid(pickup):

@@ -5,7 +5,7 @@ extends Node
 ##   Sound.play_music("music_box")       -> changes the music (with a fade)
 ## The files are in res://sounds/ (made by tools/generate_sounds.py).
 
-const LOOPS := ["music_box", "wind", "fire", "drone", "engine", "hum", "conveyor", "vent"]
+const LOOPS := ["music_box", "wind", "fire", "drone", "engine", "hum", "conveyor", "vent", "party"]
 const NAMES := [
 	"click", "type", "twist", "solved", "send", "letter", "stamp", "boom",
 	"drone", "fire", "wind", "music_box",
@@ -15,6 +15,7 @@ const NAMES := [
 	"honk", "boing", "zoom", "twinkle",
 	"hum", "conveyor", "hatch", "scrap", "buzz", "order", "vent", "clunk",
 	"hammer", "whisper", "scare",
+	"party", "coin", "jump", "crash",
 ]
 
 var music: AudioStreamPlayer
