@@ -18,8 +18,8 @@ const CUBES := {
 
 ## Each day, Santa wants this much gold of solved cubes. Once it is earned, the elf
 ## calls the reindeer at the terminal and goes home. After the last one, +400 a day.
-const QUOTAS := [250, 400, 600, 850, 1200]
-const QUOTA_STEP := 400
+## The quota of each day; after the last one, it stays the same every day.
+const QUOTAS := [50, 100, 150]
 
 ## Santa's letters get more and more unsettling...
 const LETTERS := [
@@ -97,9 +97,7 @@ func deliver(size: int) -> String:
 
 ## Today's quota, in gold.
 func quota() -> int:
-	if day <= QUOTAS.size():
-		return QUOTAS[day - 1]
-	return QUOTAS[-1] + (day - QUOTAS.size()) * QUOTA_STEP
+	return QUOTAS[mini(day, QUOTAS.size()) - 1]
 
 
 func quota_met() -> bool:

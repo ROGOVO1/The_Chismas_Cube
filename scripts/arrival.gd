@@ -99,8 +99,10 @@ func start() -> void:
 		_line("Day %d. The same road, the same tune on the radio." % GameState.day, 3.5, true)
 		_line("Reindeer: Still here, cube elf? Good.", 3.0)
 		_line(quota_line, 4.5)
-		if GameState.day >= 3:
-			_line("Reindeer: More every day. He is never satisfied.", 3.5)
+		if GameState.day == 2:
+			_line("Reindeer: More than yesterday. He is never satisfied.", 3.5)
+		elif GameState.day == 3:
+			_line("Reindeer: More again. Then it stops going up. Then it never stops.", 3.5)
 		_talk.tween_interval(0.5)
 		_line("Reindeer: Last stop.", 2.5)
 	_talk.tween_callback(_park)

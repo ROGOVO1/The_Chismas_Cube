@@ -26,11 +26,11 @@ warehouse gets darker and stranger with every delivery.
 ## A day at the warehouse
 
 The game goes **day by day**. Each day has a **quota**: the gold Santa wants from your
-solved cubes that day (250 on day 1, then 400, 600, 850, 1200, then 400 more each day).
+solved cubes that day (50 on day 1, 100 on day 2, then 150 every day after that).
 
 1. You **wake up at home**, and the car takes you to the warehouse (see below).
 2. Solve and send cubes until the quota is met. The top left corner shows the day and how
-   much you have earned ("Day 1   Quota: 120 / 250 gold"). Spending gold on unlocks does
+   much you have earned ("Day 1   Quota: 20 / 50 gold"). Spending gold on unlocks does
    not count against it: only what Santa pays counts.
 3. Once the quota is met, go to the **order terminal** and press **CALL THE REINDEER**
    (or **R**). A few seconds later its car honks: it waits in front of the gate.

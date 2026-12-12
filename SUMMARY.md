@@ -34,7 +34,7 @@
    - **Normal**: real scrambles, no hint. Benji's radio (B at the station) teaches a real method.
    
    Then the intro cutscene plays (Enter skips it).
-2. **Day loop.** Each day has a gold quota: 250, 400, 600, 850, 1200, then +400 a day.
+2. **Day loop.** Each day has a gold quota: 50 on day 1, 100 on day 2, then 150 every day after that.
    1. The elf wakes up in bed at home (DAY N screen, alarm clock) and goes out the door (E).
    2. A reindeer drives the elf to the warehouse by car and says the quota. The elf gets out with E, and the reindeer zooms off like a cartoon.
    3. The **gate** has a 4-digit code (hint: push the WELCOME mat). It stays open once found.
