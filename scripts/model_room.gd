@@ -6,9 +6,8 @@ extends Node3D
 ## (main.gd). It is only built the first time, and hidden while nobody is in it.
 ##
 ## The story's people (Santa, Mrs. Claus, Krampus, the guard in his suit, the
-## investigators...) and Santa's cursed Naughty List come from characters.gd; the people
-## of the last night and the Christmas Note from last_night_cast.gd (Benji Pell twice: calm,
-## as he waits at the warehouse's door, and armed, as he was that night).
+## investigators...) and Santa's cursed Naughty List come from characters.gd; Benji Pell
+## (twice: calm, as he waits at the warehouse's door, and armed, for the scare) from benji.gd.
 ##
 ## To show a new model: add a line to _models() (its name, where it comes from, and a
 ## function of this file that builds it). The room grows by itself to make room for it.
@@ -88,21 +87,10 @@ func _models() -> Array:
 	]
 	for entry: Array in Characters.INVESTIGATORS:
 		models.append([entry[0], "Characters.investigator()", _investigator.bind(entry[1])])
-	# The people of the last night, as they stand in the warehouse (last_night.gd), and the note
+	# Benji Pell, at the warehouse's door (benji.gd)
 	models.append_array([
-		["Noel Ashgrove", "LastNightCast.noel()  -  the Snow Judge", _noel],
-		["Ambrose Vane", "LastNightCast.ambrose()  -  writing in the note", _ambrose],
-		["The Yule Shade", "LastNightCast.yule_shade()  -  on its crate", _yule_shade],
-		["The Christmas Note", "LastNightCast.note_table()  -  open", _christmas_note],
-		["Wren", "LastNightCast.wren()  -  sitting", _wren],
-		["Ivo Halvard", "LastNightCast.halvard()", _halvard],
-		["Solveig Rask", "LastNightCast.rask()", _rask],
-		["Corwin Hale", "LastNightCast.hale()  -  the second note", _hale],
-		["Benji Pell", "LastNightCast.benji(calm)  -  at the door, helps with cubes", _benji],
-		["Benji Pell, that night", "LastNightCast.benji()  -  armed (the jumpscare)", _benji_armed],
-		["Dorian Krell", "LastNightCast.krell()", _krell],
-		["Ida Moss", "LastNightCast.ida()", _ida],
-		["Tobias Mogg", "LastNightCast.mogg()", _mogg],
+		["Benji Pell", "Benji.build(calm)  -  at the door, helps with cubes", _benji],
+		["Benji Pell, armed", "Benji.build()  -  the first-day jumpscare", _benji_armed],
 	])
 	return models
 
@@ -200,56 +188,12 @@ func _investigator(g: Node3D, look: Dictionary) -> void:
 	Characters.investigator(g, Vector3.ZERO, look)
 
 
-func _noel(g: Node3D) -> void:
-	LastNightCast.noel(g, Vector3.ZERO)
-
-
-func _ambrose(g: Node3D) -> void:
-	LastNightCast.ambrose(g, Vector3.ZERO)
-
-
-func _yule_shade(g: Node3D) -> void:
-	LastNightCast.yule_shade(g, Vector3.ZERO)
-
-
-func _christmas_note(g: Node3D) -> void:
-	LastNightCast.note_table(g, Vector3.ZERO)
-
-
-func _wren(g: Node3D) -> void:
-	LastNightCast.wren(g, Vector3.ZERO)
-
-
-func _halvard(g: Node3D) -> void:
-	LastNightCast.halvard(g, Vector3.ZERO)
-
-
-func _rask(g: Node3D) -> void:
-	LastNightCast.rask(g, Vector3.ZERO)
-
-
-func _hale(g: Node3D) -> void:
-	LastNightCast.hale(g, Vector3.ZERO)
-
-
 func _benji(g: Node3D) -> void:
-	LastNightCast.benji(g, Vector3.ZERO, false)
+	Benji.build(g, Vector3.ZERO, false)
 
 
 func _benji_armed(g: Node3D) -> void:
-	LastNightCast.benji(g, Vector3.ZERO, true)
-
-
-func _krell(g: Node3D) -> void:
-	LastNightCast.krell(g, Vector3.ZERO)
-
-
-func _ida(g: Node3D) -> void:
-	LastNightCast.ida(g, Vector3.ZERO)
-
-
-func _mogg(g: Node3D) -> void:
-	LastNightCast.mogg(g, Vector3.ZERO)
+	Benji.build(g, Vector3.ZERO, true)
 
 
 func _snowman(g: Node3D) -> void:

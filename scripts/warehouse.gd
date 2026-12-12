@@ -6,9 +6,8 @@ extends Node3D
 ## Around them: pallet racks, a forklift, barrels, a fire in a drum, hanging chains,
 ## flickering lamps, a dead Christmas tree... and a counter that never stops.
 ## Beyond the racks, the elves' side: workbenches, bunk beds, pallets of presents.
-## The elves themselves live in elf_crew.gd. In the front right corner, the people of
-## the last night stand where they stood when the clock stopped (last_night.gd). One of
-## them walked out: Benji Pell waits just inside the door (benji.gd).
+## The elves themselves live in elf_crew.gd. Benji Pell waits just inside the door
+## (benji.gd).
 ##
 ## Frame: the floor is at y = 0, the warehouse goes from x = -10 to 26 and from
 ## z = -11 to 11. The roll-up door is in the front wall (z = +11), at x = 0. The cube
@@ -62,8 +61,6 @@ const LAMPS := [
 	# The elves' side: above the workbenches, the bunks, the pallets and the racks
 	[13.0, 2.4, 0], [19.0, 2.4, 1], [13.0, -3.6, 0], [19.0, -3.6, 0], [17.5, -8.2, 1],
 	[22.0, 8.5, 0], [23.0, -1.0, 2], [11.0, -8.5, 2],
-	# Above the last night (last_night.gd), hanging from the cross beam
-	[14.5, 8.75, 1],
 ]
 const LAMP_WARM := Color(1.0, 0.86, 0.66)
 ## The exhaust fans in the walls: [the middle of the fan, on the inner face of a wall;
@@ -123,8 +120,7 @@ var _tint := Color.BLACK             ## the color the lamps were last given
 var _garland_on: Array[int] = []     ## each garland color: -1 unknown, 0 off, 1 on
 var _garland_red := -1               ## the garland turned red? (-1: unknown)
 var crew: ElfCrew  ## The elves
-var last_night: LastNight  ## The people who never left (front right corner)
-var benji: Benji  ## The one who walked out (inside, right of the door): he helps with the cubes
+var benji: Benji  ## The rookie (inside, right of the door): he helps with the cubes
 var _time := 0.0
 
 
@@ -152,8 +148,6 @@ func _ready() -> void:
 	Optimize.world(self, func(p: Vector3) -> int: return 1 if contains(p) else 0)
 	crew = ElfCrew.new()
 	add_child(crew)
-	last_night = LastNight.new()
-	add_child(last_night)
 	benji = Benji.new()
 	add_child(benji)
 

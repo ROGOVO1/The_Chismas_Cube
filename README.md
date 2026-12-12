@@ -89,57 +89,12 @@ other half belongs to the **elves**.
 Ordering a new cube while one is still waiting on the station throws that one into the
 **scrap bin**.
 
-### The last night
-
-In the front right corner, between the forklift and the elves' pallets, a crowd of people
-stands perfectly still under a flickering lamp. This is where **Noel Ashgrove**, who solved
-the cubes here before you, was cornered one night at one minute to midnight: the clock on
-the front wall stopped then, and so did they. The elves work around them and never look.
-
-- **Noel Ashgrove**, the "Snow Judge" (a crimson coat with a white fur hem, a green tie, a
-  wild grin), a candy-cane pen raised, a torn page in his hand;
-- **Ambrose Vane**, his follower, a choirmaster in a long black coat and a red scarf,
-  writing names in the **Christmas Note**;
-- **the Yule Shade**, the spirit who owns the note, crouched on a crate behind them: a gaunt
-  black body like burnt pine, wings of torn wrapping paper, a cracked red bauble for a head
-  with a jagged grin and pale blue eyes. Its head turns toward you... but only while you
-  are not looking at it;
-- facing them, **Wren**, the nine-year-old genius who caught him, sitting on the floor with
-  her cube, a tower of solved cubes beside her; her agents **Ivo Halvard** (navy greatcoat,
-  hand raised: "wait"), **Solveig Rask** (her flashlight still shines on Noel) and **Corwin
-  Hale** (he holds a second, identical note); and the task force: **Dorian Krell** with his
-  handcuffs, **Ida Moss** with her radio, and the huge **Tobias Mogg**, blocking the way out;
-- one empty place: two clean shoe prints in the dust, where the rookie, **Benji Pell**, stood
-  aiming a revolver at Noel. Look at the last page of the note: Ambrose never finished
-  writing his name ("Benji Pe"). He is the only one who walked out (see below).
-
-Look at one of them to know who they are (they do not answer). Look at the note in Ambrose's
-hands and press **E** to read it: its rules on the left page, and on the right one the names
-Ambrose wrote... and, at the bottom, in red, a name someone else wrote. **E** or **Esc**
-closes it.
-
-The **Christmas Note**: a small green notebook with a gold title, tied with a red ribbon
-like a present. Its rules:
-
-1. The one whose name is written in this note will be wrapped up before morning, and never
-   unwrapped.
-2. Write the name in green ink, by candlelight. A name written in the dark comes back to the
-   one who wrote it.
-3. Every name rings a bell. The Yule Shade counts the bells.
-4. Whoever keeps this note stops feeling the cold. Then, slowly, everything else.
-5. The note cannot be burned. Thrown into the fire, it comes back warm, under the tree.
-6. On the last night, the Shade comes back for its note, and for one last name.
-
-These are original characters: each one plays a part that cat-and-mouse thrillers end
-with (the cornered culprit, the child genius, the zealous follower, the agents, the rookie
-with a gun, the spirit watching), not a copy of any existing one.
-
 ### Benji Pell, at the door
 
-Just inside the warehouse's door, on the right, stands **Benji Pell**, the rookie of the last
-night: an open brown jacket, a loosened red tie, messy hair, his revolver back in its holster,
+Just inside the warehouse's door, on the right, stands **Benji Pell**, a rookie investigator
+who came to ask questions one winter night and never left: an open brown jacket, a loosened red tie, messy hair, his revolver back in its holster,
 a little cube in his hands. He turns toward you when you come near. Look at him and press
-**E** to talk: he apologizes, tells what he remembers, and gives tips.
+**E** to talk: he apologizes, talks about the place, and gives tips.
 
 **The first day**, nobody has come in for a long time... When you step through the door, he
 jumps out of the dark, his revolver an inch from your face, lit from below: a flash,
@@ -182,7 +137,9 @@ written instructions to the letter solved every random cube it was given (400 3x
 
 Seven elves work on their side of the warehouse, with a very simple mind. Each one picks
 a free place for its next job, hurries there along the aisles (waiting a moment when
-another elf is in the way), does the job for a while, then picks again. They walk where
+another elf is in the way), does the job for a while, then picks again. They walk like
+cartoon characters: big strides, a bouncy hop at every step (squashed as a foot lands,
+stretched at the top), a waddle from side to side, arms swinging wide. They walk where
 they look: their eyes turn into the next aisle before a corner, their body follows, and
 they turn on the spot before setting off.
 
@@ -342,18 +299,15 @@ top hat, his long brush over his shoulder), a **courier** (orange high-visibilit
 a parcel from the North Pole), a **reporter** (yellow puffy parka, teal beanie and scarf, a
 "24" microphone), the **lead investigator** (white t-shirt, long white hair) and five common
 investigators (trench coats, a forensic suit, a flashlight, a camera, a clipboard, a coffee...).
-The last rows hold the people of **the last night** (see *The warehouse*), as they stand in
-the warehouse (**Benji Pell** twice: calm, as he waits at the door, and armed, as he was that
-night), and the **Christmas Note**, open on a small table by a candle and a pot of
-green ink. In front of each plinth: its name and the function
+The last row holds **Benji Pell** twice: calm, as he waits at the door, and armed, as he
+jumps out the first day. In front of each plinth: its name and the function
 that builds it; beside it, a ruler (from the plinth's top, a tick every 10 cm). The floor
 has a line every meter. Shift + `` ` `` again: back to where you were.
 
 To show a new model there, add a line to `_models()` in `scripts/model_room.gd`: its
 name, where it comes from, and a function that builds it (its feet at the origin, facing
 +Z). The room grows by itself (8 models in a row, then a new row behind). The story's
-characters are built in `scripts/characters.gd` (the last night's people in
-`scripts/last_night_cast.gd`); a new common investigator is one more
+characters are built in `scripts/characters.gd` (Benji in `scripts/benji.gd`); a new common investigator is one more
 line in `Characters.INVESTIGATORS` (its coat, skin, hair, hat, glasses, what it holds). It is only
 built the first time you go there, and hidden while you are not in it: it costs nothing
 to the game.
@@ -384,8 +338,6 @@ scripts/props.gd        The 3D models (racks, forklift, terminal, elves, bunk be
 scripts/optimize.gd     Merges still pieces into big meshes, hides far details, fades far lights
 scripts/model_room.gd   The model room (Shift + `): every character on its plinth
 scripts/characters.gd   The story's people (Santa, Mrs. Claus, Krampus, the guard, the investigators...), the Naughty List
-scripts/last_night.gd   The last night: the people frozen in the warehouse's front right corner, the note to read
-scripts/last_night_cast.gd  Their models (Noel, Ambrose, Wren, the agents, the task force, the Yule Shade), the Christmas Note
 scripts/benji.gd        Benji Pell at the door: his two models (calm, armed), the first day's jumpscare, his lines
 scripts/cube_coach.gd   Benji's radio: reads a cube, finds the step it is at, says how to do it (real moves)
 scripts/house.gd        The elf's house, where every day begins (waking up in bed)

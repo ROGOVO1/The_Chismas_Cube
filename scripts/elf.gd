@@ -25,6 +25,7 @@ const ACCEL := 5.0      ## m/s², how fast it gets going
 const TURN := 8.0       ## rad/s
 const RADIUS := 0.25
 const STEP := 0.42      ## m: one step (the legs follow the distance walked)
+const HIPS := 0.5       ## the hips' height in its model (Props.elf()), before its scale
 const ACT_TIME := 1.0   ## the time it takes to pick up (or put away) a present
 const HEAD_Y := 1.08    ## the height of its eyes (for a size of 1)
 const THINK := 0.12     ## s between two looks around
@@ -60,6 +61,7 @@ var _think := 0.0             ## time left before it looks around again
 var _phase := 0.0             ## the walking cycle
 var _work := 0.0              ## the hammer cycle (0 -> 1)
 var _moving := 0.0            ## 0 -> 1: blends the walk in and out
+var _sway := 0.0              ## the slow sway while resting
 var _time := 0.0
 var _pose_dt := 0.0           ## the time since its body was last moved
 var _rng := RandomNumberGenerator.new()
@@ -358,13 +360,24 @@ func _keep_time(delta: float, walked: float, turned: float) -> void:
 ## Legs, arms and head. `dt`: the time since they were last moved. `eye`: where the
 ## player's eyes are, if `seen`.
 func _pose(dt: float, dread: float, seen: bool, eye: Vector3) -> void:
+	# A cartoon walk: big strides, a bouncy hop at each step (squashed as a foot lands,
+	# stretched at the top), a waddle from one foot to the other, leaning into the walk
 	var swing := sin(_phase) * _moving
-	_leg_l.rotation.x = swing * 0.55
-	_leg_r.rotation.x = -swing * 0.55
-	_body.position.y = absf(cos(_phase)) * 0.025 * _moving
-	# The arms swing as it walks... unless its hands are busy
-	var left := -swing * 0.45
-	var right := swing * 0.45
+	var up := absf(cos(_phase))  # 1: between two steps (at the top), 0: a foot lands
+	_leg_l.rotation.x = swing * 0.85
+	_leg_r.rotation.x = -swing * 0.85
+	var hop := up * up * 0.07 * _moving
+	var stretch := 1.0 + (up - 0.6) * 0.14 * _moving
+	var lean := 0.08 * _moving
+	_body.scale = Vector3(1.0 / sqrt(stretch), stretch, 1.0 / sqrt(stretch))
+	_body.rotation.x = lean
+	# (squashed, stretched and leaning around its hips, so that it stays on its legs)
+	_body.position = Vector3(0, HIPS - HIPS * stretch * cos(lean) + hop, -HIPS * stretch * sin(lean))
+	_leg_l.position.y = HIPS + hop  # the whole elf hops off the ground
+	_leg_r.position.y = HIPS + hop
+	# The arms swing wide as it walks... unless its hands are busy
+	var left := -swing * 0.8
+	var right := swing * 0.8
 	var hammering := false
 	var head_pitch := 0.0
 	var sway := 0.0
@@ -394,7 +407,8 @@ func _pose(dt: float, dread: float, seen: bool, eye: Vector3) -> void:
 	var k := clampf(dt * 10.0, 0.0, 1.0)
 	_arm_l.rotation.x = lerpf(_arm_l.rotation.x, left, k)
 	_arm_r.rotation.x = right if hammering else lerpf(_arm_r.rotation.x, right, k)
-	_body.rotation.z = lerpf(_body.rotation.z, sway, k)
+	_sway = lerpf(_sway, sway, k)
+	_body.rotation.z = _sway + sin(_phase) * 0.13 * _moving  # (the waddle)
 	# The head: the way ahead... or the player, while staring (tilted, late at night)
 	var yaw := clampf(wrapf(_look_yaw - rotation.y, -PI, PI), -0.9, 0.9)
 	var tilt := 0.0

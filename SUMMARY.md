@@ -15,7 +15,7 @@
 - Don't run Godot or pip install (both were refused). Review the code by hand and tell the user it is untested.
 - Commit with `git -c user.name="Claude" -c user.email="noreply@anthropic.com" commit`, with the co-author and session lines at the end of the message.
 - Push with retries: `for i in 1 2 3 4; do git push origin main && break; sleep $((2**i)); done`.
-- Don't recreate copyrighted characters or works. Earlier requests were replaced by original characters (Death Note became the original "Naughty List" and original characters).
+- Don't recreate copyrighted characters or works. Earlier requests were replaced by original characters (Death Note became the original "Naughty List" and original characters). A later Death-Note-inspired scene in the warehouse ("the last night" and its "Christmas Note") was removed at the user's request: don't bring it back.
 - Keep the README up to date with every feature.
 
 ## GDScript gotchas met so far
@@ -50,10 +50,9 @@
    | 3x3 | 50 gold | 30 gold |
    | 4x4 | 200 gold | 150 gold |
    | 5x5 | 1000 gold | 600 gold |
-4. **Elves**: 7 elves with a simple AI (work, fetch presents, rest, warm their hands at a fire). They stop and stare at the player and talk when spoken to (E). They get creepier as Santa's letters get stranger (eyes glowing in the end).
+4. **Elves**: 7 elves with a simple AI (work, fetch presents, rest, warm their hands at a fire). They stop and stare at the player and talk when spoken to (E). They walk like cartoons (bouncy hop, squash and stretch, waddle). They get creepier as Santa's letters get stranger (eyes glowing in the end).
 5. **The world:**
    - the dark warehouse (flickering lamps, fans, racks, forklift, lockers, "SANTA IS WATCHING");
-   - **the last night** (`last_night.gd`), in the warehouse's front right corner: 10 people frozen since the clock stopped at 23:59, and the empty place of the 11th (see below);
    - **Benji Pell** (`benji.gd`), just inside the door: the first day's jumpscare, and the cube coach (see below);
    - the snowy outside (forest, snowmen with carrot noses that fall off, a frozen pond, footprints leading to an abandoned elf hat);
    - the road;
@@ -92,17 +91,9 @@
   - `_hair(style)`: short, slick, long, ponytail, messy, bald;
   - `_fedora`, `_flat_cap`, `_baseball_cap`, `_glasses`, `_mustache`, `_hold`.
 
-## The last night (in the warehouse)
-- Asked for: the cast of a famous anime's final warehouse showdown, and a "Christmas Note" inspired by its notebook. Made as **original** characters playing the same kinds of parts, with original names, looks and rules.
-- Noel Ashgrove (the culprit, "the Snow Judge"), Ambrose Vane (his follower, writing in the note), the Yule Shade (the spirit who owns the note, on a crate; its head turns toward the player only while unseen), Wren (the child genius, sitting with a cube), her agents Ivo Halvard, Solveig Rask (a flashlight with a real light), Corwin Hale (a second note), and the task force Dorian Krell (handcuffs), Ida Moss (radio), Tobias Mogg.
-- Benji Pell's place is empty (two clean shoe prints): his name in the note is unfinished ("Benji Pe"), so he walked out. He is at the door now (below).
-- Looking at someone shows who they are. E on the note in Ambrose's hands opens it (`Mode.READING` in main.gd, `_build_note_panel()`); E or Esc closes it.
-- The Christmas Note: `LastNightCast.NOTE_RULES` (6 rules), `NOTE_NAMES`, `NOTE_LAST_NAME` (in red: Noel). Models: `christmas_note()` (closed), `christmas_note_open()`, `note_table()` (model room).
-- All of them are also in the model room (Benji twice: calm and armed).
-
 ## Benji Pell, at the door (`benji.gd`, `cube_coach.gd`)
 - Asked for: Benji at the warehouse's entrance, a jumpscare on the first day, and him helping to solve cubes "with real information".
-- `Benji` (built by warehouse.gd at `SPOT`, inside, right of the door): a calm model (`LastNightCast.benji(..., false)`: holstered revolver, a cube in both hands; it turns toward the player) and an armed one (`benji(..., true)`), both `Optimize.moving`. E on him: "talk to Benji" (`LINES`).
+- `Benji` (built by warehouse.gd at `SPOT`, inside, right of the door): a calm model (`Benji.build(..., false)`: holstered revolver, a cube in both hands; it turns toward the player) and an armed one (`build(..., true)`), both `Optimize.moving`. E on him: "talk to Benji" (`LINES`).
 - The jumpscare: on day 1, while `GameState.met_benji` is false (saved), he is hidden; when the player's feet enter the doorway (`should_scare()`), main.gd's `_benji_scare()` puts the armed model 0.8 m in front of the eyes, lit from below, plays the "scare" sound (generated, at the end of generate_sounds.py) and "boom", a white flash, "FREEZE!", a camera shake (h/v_offset), then black and `settle()`. Skipped if the day starts inside the warehouse.
 - The radio (main.gd: `_build_radio_panel()`, `_refresh_radio()`, key B handled before the station check): `CubeCoach.advise(cube)` reads the stickers (never while `cube.busy`), finds the step and returns BBCode text with the real moves; refreshed on `move_finished`; "You're looking at" comes from the camera's yaw; `< Step`, `Now`, `Step >`, `Notation` (`CubeCoach.NOTATION`, with the mouse drags).
 - The method: first layer on the bottom (D), last layer on top (U), because the solve camera cannot look from below. 2x2: 3 steps; 3x3: 7; 4x4/5x5: centers, edges (built at the FRONT-LEFT: the pairing sequences flip the front-right edge's middle piece on a 5x5), then the 3x3's steps, with the parities detected.
@@ -125,7 +116,6 @@
 | `scripts/elf.gd`, `scripts/elf_crew.gd` | the elves |
 | `scripts/props.gd` | 3D model primitives and props |
 | `scripts/characters.gd` | story characters |
-| `scripts/last_night.gd`, `scripts/last_night_cast.gd` | the last night: the frozen scene in the warehouse, its people, the Christmas Note |
 | `scripts/benji.gd` | Benji Pell at the door: two models, the day-1 jumpscare, his lines |
 | `scripts/cube_coach.gd` | Benji's radio: which step a cube is at and how to do it |
 | `tools/check_coach.py` | checks the coach on a simulated cube (Python) |
@@ -141,6 +131,5 @@
 ## Open ideas / next steps
 - Put the Naughty List in the game, for example on the table in the elf's house.
 - Bring the new characters (Santa, Mrs. Claus, Krampus, the investigators...) into the story and the levels.
-- The last night: maybe let the player take the Christmas Note, or make the Shade come for "one last name" on a late day.
 - Benji: more lines as the days go on (and as Santa's letters get strange); maybe he reacts when a cube is sent.
-- Test everything in Godot: the latest features (the day loop, the pickup car, zoom, all the new models, the last night, Benji's jumpscare and radio) have never been run in the engine.
+- Test everything in Godot: the latest features (the day loop, the pickup car, zoom, all the new models, the elves' cartoon walk, Benji's jumpscare and radio) have never been run in the engine.
