@@ -93,18 +93,21 @@ Ordering a new cube while one is still waiting on the station throws that one in
 
 Behind the order terminal, for when a cube gets the better of you ("CUBE GOT YOU DOWN?
 TAKE A BREAK!"): a little **90s party**. A purple carpet covered in neon confetti, a
-mirror ball turning under the roof with colored lights circling around it, streamers,
-balloons, two beanbags, a low table (a half-eaten pizza, soda cans, a cassette, a lava
+mirror ball hanging from a girder with colored lights circling around it, streamers
+strung from its wire to the sign and the roof beams, balloons, two beanbags, a low table (a half-eaten pizza, soda cans, a cassette, a lava
 lamp, glow sticks), a boombox playing a dance loop, and a neon sign: "BREAK CORNER  ~
 totally rad since '96 ~". Late at night, the tape starts to drag...
 
-And an arcade cabinet: aim at its screen and press **E** to play **ELF EXPRESS '96**, an
-endless runner. An elf on roller skates races down three candy-striped tracks through the
+And an arcade cabinet, in the open in front of the sign: a glowing marquee, speakers, the
+screen slanted back in its bezel ("INSERT NOTHING"), a joystick and three buttons on the
+control panel, a coin door that says FREE PLAY, neon zigzags on its sides. Aim at its
+screen and press **E** to play **ELF EXPRESS '96**, an endless runner. An elf on roller skates races down three candy-striped tracks through the
 snowy night: change track to dodge the runaway toy trains, jump over the stacks of
 presents, slide under the candy-cane gates, and pick up the coins. The longer you last,
 the faster it goes... and **the more coins appear**: longer lines of them, more often, arcs
 over the presents, a second line later on, and every 30 seconds a **COIN RUSH** (coins on
-every track). When you crash, **every 10 coins become 1 gold** for Santa, and it counts for
+every track). One track is always clear, next to the one clear just before, so there is
+always a way through, and coins never sit inside an obstacle. When you crash, **every 10 coins become 1 gold** for Santa, and it counts for
 the day's quota: a way to earn gold without solving a cube. The best distance is saved.
 
 ### Benji Pell, at the door

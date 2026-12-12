@@ -12,8 +12,8 @@ extends Node3D
 
 const CENTER := Vector3(5.3, 0, -3.6)        ## the middle of the carpet
 const CABINET := Vector3(5.3, 0, -6.0)       ## the arcade cabinet (it faces +Z)
-const SCREEN := Vector3(5.3, 1.42, -5.85)    ## the middle of its screen
-const BALL := Vector3(5.3, 4.0, -3.6)        ## the mirror ball
+const SCREEN := Vector3(5.3, 1.31, -5.91)    ## the middle of its screen
+const BALL := Vector3(5.0, 4.0, -3.6)        ## the mirror ball (it hangs from the girder at x = 5)
 const BOOMBOX := Vector3(7.05, 0.72, -1.7)
 const PLAY_RANGE := 2.4
 const NEON_PINK := Color(1.0, 0.2, 0.7)
@@ -96,48 +96,89 @@ func _build_carpet(rng: RandomNumberGenerator) -> void:
 		true, Vector3(-12, 0, 0))
 
 
-## The arcade cabinet: ELF EXPRESS '96. Neon zigzags on its sides, a glowing marquee, a
-## joystick and three buttons.
+## The arcade cabinet: ELF EXPRESS '96, 0.8 m wide, facing +Z. Seen from the side, its
+## two side panels draw its outline: the base (z up to 0.34), then the screen's part, set
+## back (z up to 0.18), and the marquee on top, jutting out over the screen. Everything
+## else stays inside that outline: the control panel (tilted toward the player, a
+## joystick and three buttons on it), the screen (slanted back, in its bezel), a speaker
+## grille, the coin door (FREE PLAY). Neon zigzags on the sides, neon trim on their
+## front edges.
 func _build_cabinet() -> void:
 	var g := Props.group(self, CABINET + Vector3(0, Warehouse.FLOOR, 0))
 	var body := Props.mat(Color(0.08, 0.06, 0.12), 0.5)
 	var black := Props.mat(Color(0.02, 0.02, 0.03), 0.4)
-	Props.box(g, Vector3(0.78, 0.95, 0.75), Vector3(0, 0.475, 0), body)  # the base
-	Props.box(g, Vector3(0.78, 0.9, 0.5), Vector3(0, 1.4, -0.12), body)  # the screen's box
-	Props.box(g, Vector3(0.78, 0.12, 0.38), Vector3(0, 1.02, 0.12), body, Vector3(-15, 0, 0))  # the control panel
-	Props.box(g, Vector3(0.78, 0.28, 0.4), Vector3(0, 1.96, -0.08), body)  # the marquee's box
-	Props.box(g, Vector3(0.66, 0.2, 0.01), Vector3(0, 1.97, 0.125), Props.glow(NEON_PINK, 1.6))
-	Props.text(g, "ELF EXPRESS '96", 48, Color(1, 1, 0.85), Vector3(0, 1.97, 0.132), 0.0025, false)
-	# The screen, slanted back, in a black bezel
-	Props.box(g, Vector3(0.66, 0.56, 0.02), Vector3(0, 1.42, 0.14), black, Vector3(-10, 0, 0))
+	var metal := Props.mat(Color(0.2, 0.2, 0.23), 0.4, 0.6)
+	# The side panels (x from 0.36 to 0.40), and what stands between them
+	for side in [-1, 1]:
+		var x: float = side * 0.38
+		Props.box(g, Vector3(0.04, 0.9, 0.7), Vector3(x, 0.45, -0.01), body)    # y 0..0.9, z -0.36..0.34
+		Props.box(g, Vector3(0.04, 0.84, 0.54), Vector3(x, 1.32, -0.09), body)  # y 0.9..1.74, z -0.36..0.18
+	Props.box(g, Vector3(0.72, 0.9, 0.68), Vector3(0, 0.45, -0.02), body)   # the base: z -0.36..0.32
+	Props.box(g, Vector3(0.72, 0.84, 0.36), Vector3(0, 1.32, -0.18), body)  # behind the screen: z -0.36..0
+	# The marquee, as wide as the cabinet: a dark sign, a neon frame, the name glowing
+	Props.box(g, Vector3(0.8, 0.34, 0.62), Vector3(0, 1.91, -0.05), body)   # y 1.74..2.08, z -0.36..0.26
+	Props.box(g, Vector3(0.7, 0.26, 0.01), Vector3(0, 1.91, 0.265), Props.mat(Color(0.05, 0.02, 0.09), 0.5))
+	var frame := Props.glow(NEON_PINK, 1.6)
+	for y in [1.79, 2.03]:
+		Props.no_shadow(Props.box(g, Vector3(0.66, 0.012, 0.006), Vector3(0, y, 0.273), frame))
+	for x in [-0.33, 0.33]:
+		Props.no_shadow(Props.box(g, Vector3(0.012, 0.252, 0.006), Vector3(x, 1.91, 0.273), frame))
+	Props.text(g, "ELF EXPRESS '96", 48, NEON_YELLOW, Vector3(0, 1.91, 0.278), 0.0016, false)  # 0.59 m wide
+	# A speaker grille under the marquee
+	Props.box(g, Vector3(0.6, 0.09, 0.01), Vector3(0, 1.685, 0.005), metal)
+	for x in [-0.2, 0.2]:
+		Props.no_shadow(Props.cylinder(g, 0.032, 0.032, 0.01, Vector3(x, 1.685, 0.012), black, Vector3(90, 0, 0), 16))
+	# The screen, slanted back in its bezel. Built flat in a group that is then tilted:
+	# its top edge goes back to the panel behind it, its bottom rests on the control panel.
+	var screen := Props.group(g, Vector3(0, 1.29, 0.07))
+	screen.rotation_degrees.x = -12.0
+	Props.box(screen, Vector3(0.716, 0.62, 0.04), Vector3.ZERO, black)  # front face at z 0.02
 	_screen_mat = Props.glow(NEON_TEAL, 1.2, true)
-	Props.box(g, Vector3(0.54, 0.42, 0.01), Vector3(0, 1.42, 0.152), _screen_mat, Vector3(-10, 0, 0))
-	Props.text(g, "INSERT\nNOTHING\n\nPRESS E", 40, Color(0.05, 0.02, 0.1), Vector3(0, 1.42, 0.16), 0.0018, false,
-		Vector3(-10, 0, 0))
-	# The joystick, the buttons
-	var panel_top := Vector3(0, 1.08, 0.14)
-	Props.limb(g, panel_top + Vector3(-0.18, 0.0, 0.0), panel_top + Vector3(-0.18, 0.12, 0.02), 0.012, black)
-	Props.sphere(g, 0.035, panel_top + Vector3(-0.18, 0.13, 0.02), Props.mat(Color(0.9, 0.1, 0.15), 0.3))
+	Props.box(screen, Vector3(0.56, 0.42, 0.01), Vector3(0, 0.02, 0.0245), _screen_mat)  # front at z 0.0295
+	Props.text(screen, "INSERT\nNOTHING\n\nPRESS E", 40, Color(0.05, 0.02, 0.1), Vector3(0, 0.02, 0.032), 0.0015,
+		false)  # 0.28 x 0.33 m
+	# The control panel, tilted 10 degrees toward the player; on its top (y 0.06 in the
+	# panel's own space): the joystick and the buttons
+	var panel := Props.group(g, Vector3(0, 0.92, 0.25))
+	panel.rotation_degrees.x = 10.0
+	Props.box(panel, Vector3(0.8, 0.12, 0.36), Vector3.ZERO, body)
+	Props.no_shadow(Props.box(panel, Vector3(0.8, 0.014, 0.004), Vector3(0, 0.02, 0.182), Props.glow(NEON_YELLOW, 1.0)))
+	Props.cylinder(panel, 0.035, 0.035, 0.01, Vector3(-0.17, 0.064, -0.01), metal, Vector3.ZERO, 16)
+	Props.limb(panel, Vector3(-0.17, 0.06, -0.01), Vector3(-0.17, 0.15, -0.01), 0.009, black)
+	Props.sphere(panel, 0.03, Vector3(-0.17, 0.165, -0.01), Props.mat(Color(0.9, 0.1, 0.15), 0.3))
 	var button_colors := [NEON_YELLOW, NEON_TEAL, NEON_PINK]
 	for i in 3:
-		Props.cylinder(g, 0.03, 0.03, 0.03, panel_top + Vector3(0.02 + i * 0.09, 0.01, 0.0),
-			Props.glow(button_colors[i], 0.8), Vector3(-15, 0, 0), 12)
-	# The side art: zigzags and a stripe
+		Props.cylinder(panel, 0.024, 0.024, 0.024, Vector3(0.03 + i * 0.075, 0.066, -0.03), Props.glow(button_colors[i], 0.8),
+			Vector3.ZERO, 12)
+	# The coin door, on the front of the base
+	Props.box(g, Vector3(0.24, 0.3, 0.012), Vector3(0, 0.5, 0.326), metal)
+	for x in [-0.05, 0.05]:
+		Props.no_shadow(Props.box(g, Vector3(0.02, 0.05, 0.004), Vector3(x, 0.58, 0.334), Props.glow(Color(1.0, 0.4, 0.1), 1.2)))
+	Props.text(g, "FREE PLAY", 32, NEON_YELLOW, Vector3(0, 0.43, 0.334), 0.0011, false)  # 0.17 m wide
+	# The side art: a zigzag on each side, inside the panel's outline, and a stripe low
+	# down; neon trim along the front edges
 	for side in [-1, 1]:
-		var x: float = side * 0.392
+		var x: float = side * 0.403
+		var neon := Props.glow(NEON_TEAL if side < 0 else NEON_PINK, 1.0)
+		var points: Array[Vector3] = []
+		for k in 7:
+			var y := 0.12 + k * 0.25
+			var front := 0.26 if y <= 0.9 else 0.1  # (8 cm inside the front edge)
+			points.append(Vector3(x, y, front if k % 2 == 0 else -0.26))
 		for k in 6:
-			var a := Vector3(x, 0.35 + k * 0.22, 0.25 - (k % 2) * 0.35)
-			var b := Vector3(x, 0.35 + (k + 1) * 0.22, 0.25 - ((k + 1) % 2) * 0.35)
-			Props.no_shadow(Props.limb(g, a, b, 0.012, Props.glow(NEON_TEAL if side < 0 else NEON_PINK, 1.0)))
-		Props.no_shadow(Props.box(g, Vector3(0.006, 0.06, 0.74), Vector3(x, 0.2, 0.0), Props.glow(NEON_YELLOW, 0.8)))
+			Props.no_shadow(Props.limb(g, points[k], points[k + 1], 0.012, neon))
+		Props.no_shadow(Props.box(g, Vector3(0.006, 0.06, 0.64), Vector3(x, 0.2, -0.01), Props.glow(NEON_YELLOW, 0.8)))
+		var trim := Props.glow(NEON_PURPLE, 1.2)
+		Props.no_shadow(Props.box(g, Vector3(0.044, 0.82, 0.012), Vector3(side * 0.38, 0.43, 0.346), trim))
+		Props.no_shadow(Props.box(g, Vector3(0.044, 0.75, 0.012), Vector3(side * 0.38, 1.365, 0.186), trim))
 	# Its glow on the carpet
 	var light := OmniLight3D.new()
 	light.light_color = NEON_TEAL
 	light.light_energy = 0.7
 	light.omni_range = 2.5
-	light.position = Vector3(0, 1.4, 0.6)
+	light.position = Vector3(0, 1.35, 0.6)
 	g.add_child(light)
-	Props.solid_box(g, Vector3(0.8, 2.1, 0.8), Vector3(0, 1.05, -0.02))
+	Props.solid_box(g, Vector3(0.82, 2.1, 0.82), Vector3(0, 1.05, 0.03))
 
 
 ## Behind the cabinet, a black board on two posts: "BREAK CORNER" in neon, Memphis shapes.
@@ -149,7 +190,7 @@ func _build_sign() -> void:
 		Props.box(g, Vector3(0.08, 3.4, 0.08), Vector3(side * 1.7, 1.7, 0), post)
 	Props.box(g, Vector3(3.6, 1.0, 0.05), Vector3(0, 2.9, 0), Props.mat(Color(0.04, 0.03, 0.06), 0.6))
 	Props.box(g, Vector3(3.2, 0.36, 0.01), Vector3(0, 3.05, 0.031), Props.glow(NEON_PINK, 0.25))
-	Props.text(g, "BREAK CORNER", 96, NEON_PINK.lightened(0.4), Vector3(0, 3.06, 0.04), 0.0045, false)
+	Props.text(g, "BREAK CORNER", 96, NEON_PINK.lightened(0.4), Vector3(0, 3.06, 0.04), 0.004, false)  # 2.9 m wide
 	Props.text(g, "~ totally rad since '96 ~", 48, NEON_TEAL, Vector3(0, 2.68, 0.04), 0.0035, false)
 	# Memphis shapes in the corners: a triangle, a squiggle, dots
 	Props.no_shadow(Props.cylinder(g, 0.14, 0.14, 0.02, Vector3(-1.55, 3.22, 0.04), Props.glow(NEON_YELLOW, 1.0),
@@ -251,20 +292,33 @@ func _build_balloons(rng: RandomNumberGenerator) -> void:
 			var m := Props.mat((colors[(i + k) % colors.size()] as Color), 0.25, 0.1)
 			Props.sphere(self, 0.16, top + Vector3(0, 0.17, 0), m, Vector3(0.9, 1.1, 0.9))
 			Props.no_shadow(Props.cylinder(self, 0.0, 0.025, 0.03, top + Vector3(0, 0.0, 0), m, Vector3.ZERO, 6))
-	# Streamers: from the top of the ball's wire to the sign and the corners of the carpet
-	var hook := BALL + Vector3(0, Warehouse.HEIGHT - 0.3 - BALL.y, 0)
-	for i in 6:
-		var a := TAU * i / 6.0 + 0.3
-		var end := CENTER + Vector3(cos(a) * 2.2, 2.6, sin(a) * 2.8)
-		var mid := (hook + end) / 2.0 + Vector3(0, -0.6, 0)  # it sags
+	# Streamers, sagging: from the top of the ball's wire (under the girder) to the tops of
+	# the sign's posts, and up to the cross beams under the roof (their bottom at 6.75 m,
+	# at z = -1.75 and -5.25). Each end is tied to something.
+	var hook := Vector3(BALL.x, Warehouse.HEIGHT - 0.8, BALL.z)
+	var beam_y := Warehouse.HEIGHT - 0.25
+	var sign_z := CENTER.z - 3.05
+	var ends := [Vector3(CENTER.x - 1.7, y + 3.4, sign_z), Vector3(CENTER.x + 1.7, y + 3.4, sign_z),
+		Vector3(3.6, beam_y, -1.75), Vector3(6.4, beam_y, -1.75), Vector3(3.6, beam_y, -5.25), Vector3(6.4, beam_y, -5.25)]
+	for i in ends.size():
 		var m := Props.mat((colors[i % colors.size()] as Color), 0.8)
-		Props.no_shadow(Props.limb(self, hook, mid, 0.012, m))
-		Props.no_shadow(Props.limb(self, mid, end, 0.012, m))
+		_streamer(hook, ends[i], 0.45, m)
+
+
+## A streamer from a to b, hanging lower in its middle (sag, in m), in a few straight pieces.
+func _streamer(a: Vector3, b: Vector3, sag: float, m: Material) -> void:
+	var prev := a
+	for k in range(1, 7):
+		var t := k / 6.0
+		var p := a.lerp(b, t) - Vector3(0, 4.0 * sag * t * (1.0 - t), 0)
+		Props.no_shadow(Props.limb(self, prev, p, 0.01, m))
+		prev = p
 
 
 ## The mirror ball, hanging from the roof on a wire, and three colored lights around it.
 func _build_ball() -> void:
-	Props.limb(self, BALL + Vector3(0, 0.3, 0), Vector3(BALL.x, Warehouse.HEIGHT - 0.3, BALL.z), 0.006,
+	# (the wire goes up to the bottom of the girder above, at x = 5: 0.75 m under the roof)
+	Props.limb(self, BALL + Vector3(0, 0.3, 0), Vector3(BALL.x, Warehouse.HEIGHT - 0.75, BALL.z), 0.006,
 		Props.mat(Color(0.2, 0.2, 0.2), 0.5, 0.8))
 	_ball = Optimize.moving(Props.group(self, BALL))
 	Props.sphere(_ball, 0.3, Vector3.ZERO, Props.mat(Color(0.75, 0.78, 0.85), 0.08, 1.0))

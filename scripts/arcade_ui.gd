@@ -31,6 +31,9 @@ const GRAVITY := 28.0
 const SLIDE_TIME := 0.6
 const TRAIN_LENGTH := 5.0
 const RUSH_EVERY := 30.0    ## seconds between two coin rushes
+const MARQUEE := 58.0       ## px: the band above the screen's frame (the game's name)
+const DECK := 64.0          ## px: the band below it (the controls)
+const FRAME := 28.0         ## px: the frame around the screen
 
 const SKY_TOP := Color(0.08, 0.02, 0.2)
 const SKY_LOW := Color(0.95, 0.3, 0.55)
@@ -58,6 +61,8 @@ var _slide := 0.0      ## time left sliding
 var _gap := 0.0        ## distance until the next row of things
 var _next_rush := RUSH_EVERY
 var _rush_rows := 0
+var _free := 0         ## the track left free in the last row (there is always a way through)
+var _coins_until: Array[float] = [0.0, 0.0, 0.0]  ## each track's line of coins ends there (m along the run)
 var _banner := ""      ## a big message for a moment ("COIN RUSH!")
 var _banner_time := 0.0
 var _last_gold := 0
@@ -78,18 +83,18 @@ func _ready() -> void:
 	_screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_screen.draw.connect(_draw_screen)
 	add_child(_screen)
-	resized.connect(queue_redraw)
+	resized.connect(_place_screen)
 	_rng.randomize()
 	for i in 40:
 		_snow.append(Vector2(_rng.randf(), _rng.randf()))
+	_place_screen()
 
 
 ## The cabinet is used: the title screen.
 func open() -> void:
 	best = GameState.arcade_best
 	_state = State.TITLE
-	queue_redraw()
-	_screen.queue_redraw()
+	_place_screen()
 
 
 func is_running() -> bool:
@@ -117,6 +122,8 @@ func _start() -> void:
 	_gap = 12.0
 	_next_rush = RUSH_EVERY
 	_rush_rows = 0
+	_free = 0
+	_coins_until.fill(0.0)
 	_banner = "GO!"
 	_banner_time = 1.0
 	Sound.play("beep", -6.0)
@@ -226,20 +233,26 @@ func _length(t: Dictionary) -> float:
 func _spawn_row(z: float) -> float:
 	var minutes := _time / 60.0
 	var gap := lerpf(11.0, 7.5, clampf(_time / 120.0, 0.0, 1.0))
+	var at := _distance + z  # (where the row is along the whole run: it stays the same)
 	if _rush_rows > 0:  # A coin rush: coins on every track, nothing else
 		_rush_rows -= 1
-		for lane in [-1, 0, 1]:
+		for lane: int in [-1, 0, 1]:
 			for k in 3:
 				_add(Kind.COIN, lane, z + k * 1.4, 0.4)
+			_coins_until[lane + 1] = maxf(_coins_until[lane + 1], at + 2.8)
 		return 4.5
-	# One track is always free; the others may hold something (more and more often)
-	var free := _rng.randi_range(-1, 1)
+	# One track is always free: the one free in the last row, or one next to it, so there is
+	# always a way through. The others may hold something (more and more often), but never
+	# a train on the track that was free just before (the elf may still be on it), and
+	# nothing where a line of coins runs.
+	var last := _free
+	_free = clampi(last + _rng.randi_range(-1, 1), -1, 1)
 	var danger := clampf(0.35 + minutes * 0.25, 0.35, 0.8)
-	for lane in [-1, 0, 1]:
-		if lane == free or _rng.randf() > danger:
+	for lane: int in [-1, 0, 1]:
+		if lane == _free or at < _coins_until[lane + 1] + 2.5 or _rng.randf() > danger:
 			continue
 		var roll := _rng.randf()
-		if roll < 0.35:
+		if roll < 0.35 and lane != last:
 			_add(Kind.TRAIN, lane, z)
 		elif roll < 0.7:
 			_add(Kind.GIFTS, lane, z)
@@ -247,23 +260,29 @@ func _spawn_row(z: float) -> float:
 				for k in 5:
 					var u := (k - 2) / 2.0
 					_add(Kind.COIN, lane, z - 2.0 + k * 1.0 + 0.4, 1.3 * (1.0 - u * u) + 0.4)
+				_coins_until[lane + 1] = at + 2.4
 		else:
 			_add(Kind.GATE, lane, z)
 	# Coins: the longer the run, the more often and the longer the lines
 	if _rng.randf() < _coin_chance():
-		var count := mini(3 + int(_time / 12.0), 12)
-		for k in count:
-			_add(Kind.COIN, free, z + k * 1.3, 0.4)
+		_coin_line(_free, z, mini(3 + int(_time / 12.0), 12))
 	if _time > 45.0 and _rng.randf() < _coin_chance() * 0.5:  # later on, a second line
-		var other := wrapi(free + 1, -1, 2)
+		var other := wrapi(_free + 1, -1, 2)
 		var blocked := false
-		for t in _things:
-			if int(t["lane"]) == other and int(t["kind"]) != Kind.COIN and absf(float(t["z"]) - z) < 3.0:
+		for t in _things:  # (something of this row, or of the last ones, still there)
+			if int(t["lane"]) == other and int(t["kind"]) != Kind.COIN and float(t["z"]) + _length(t) > z - 1.0:
 				blocked = true
 		if not blocked:
-			for k in mini(3 + int(_time / 20.0), 8):
-				_add(Kind.COIN, other, z + k * 1.3, 0.4)
+			_coin_line(other, z, mini(3 + int(_time / 20.0), 8))
 	return gap
+
+
+## A line of coins on a track, from z (or after the coins already there).
+func _coin_line(lane: int, z: float, count: int) -> void:
+	var start := maxf(z, _coins_until[lane + 1] - _distance + 1.3)
+	for k in count:
+		_add(Kind.COIN, lane, start + k * 1.3, 0.4)
+	_coins_until[lane + 1] = _distance + start + (count - 1) * 1.3
 
 
 func _coin_chance() -> float:
@@ -302,12 +321,22 @@ func _collide() -> void:
 
 # --- Drawing ------------------------------------------------------------------------------
 
-## The cabinet's screen (4:3), in the middle of the view.
+## The cabinet's screen (4:3): as big as it can be, with its frame, the marquee above and
+## the controls below, all inside the view (1280 x 720 at least, with the game's settings).
 func _screen_rect() -> Rect2:
-	var view := size
-	var h := minf(view.y * 0.82, view.x * 0.75 * 0.82)
+	var room := Vector2(size.x - FRAME * 2.0 - 40.0, size.y - FRAME * 2.0 - MARQUEE - DECK)
+	var h := maxf(minf(room.y, room.x * 0.75), 60.0)
 	var w := h * 4.0 / 3.0
-	return Rect2((view.x - w) / 2.0, (view.y - h) / 2.0 - view.y * 0.02, w, h)
+	return Rect2((size.x - w) / 2.0, MARQUEE + FRAME + (room.y - h) / 2.0, w, h)
+
+
+## The screen (a child, which cuts the game at its edges) follows the view's size.
+func _place_screen() -> void:
+	var r := _screen_rect()
+	_screen.position = r.position
+	_screen.size = r.size
+	queue_redraw()
+	_screen.queue_redraw()
 
 
 ## Where a point of the tracks is on the screen. x: across (a track is 1), y: up (m), z:
@@ -323,21 +352,22 @@ func _project(r: Rect2, x: float, y: float, z: float) -> Array:
 
 func _draw() -> void:
 	_c = self
-	_c.draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.75))
+	_c.draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.8))
 	var r := _screen_rect()
-	# The cabinet around the screen: a neon frame, the marquee above, the controls below
-	var bezel := r.grow(28.0)
+	# The cabinet around the screen: a neon frame, the marquee above, the controls below.
+	# (The screen itself is drawn by its own child, _draw_screen().)
+	var bezel := r.grow(FRAME)
 	_c.draw_rect(bezel, Color(0.06, 0.04, 0.1))
 	_c.draw_rect(bezel, PINK, false, 4.0)
 	_c.draw_rect(r.grow(6.0), TEAL, false, 2.0)
-	_text("ELF EXPRESS '96", Vector2(bezel.get_center().x, bezel.position.y - 16.0), 34, YELLOW, true)
+	var marquee := Rect2(bezel.position.x, bezel.position.y - MARQUEE + 6.0, bezel.size.x, MARQUEE - 12.0)
+	_c.draw_rect(marquee, Color(0.1, 0.03, 0.14))
+	_c.draw_rect(marquee, PINK, false, 3.0)
+	_text("ELF EXPRESS '96", marquee.get_center() + Vector2(0, 11.0), 32, YELLOW, true)
 	_text("LEFT/RIGHT (A/D): change track    UP/W/SPACE: jump    DOWN/S: slide    ESC: leave",
-		Vector2(bezel.get_center().x, bezel.end.y + 30.0), 17, Color(0.85, 0.85, 0.95), true)
+		Vector2(bezel.get_center().x, bezel.end.y + 24.0), 16, Color(0.85, 0.85, 0.95), true)
 	_text("%d coins = 1 gold for Santa (it counts for the quota)" % COINS_PER_GOLD,
-		Vector2(bezel.get_center().x, bezel.end.y + 54.0), 15, GOLD, true)
-	# The screen itself is a child that cuts everything at its edges
-	_screen.position = r.position
-	_screen.size = r.size
+		Vector2(bezel.get_center().x, bezel.end.y + 46.0), 15, GOLD, true)
 
 
 ## The game's picture, on the screen (in the screen's own space: (0, 0) is its corner).
@@ -393,13 +423,15 @@ func _draw_world(r: Rect2) -> void:
 	for lane in [-1, 0, 1]:
 		for side in [-1, 1]:
 			var x: float = lane + side * 0.32
-			var prev: Vector2 = _project(r, x, 0.0, Z_FAR)[0]
+			var zz := Z_FAR - fmod(_distance, 1.5)  # (the stripes stay in place on the ground)
+			var prev: Vector2 = _project(r, x, 0.0, zz)[0]
 			var seg := 0
-			var zz := Z_FAR - fmod(_distance, 1.5)
 			while zz > -1.5:
 				var next_z := maxf(zz - 1.5, -1.5)
 				var p: Vector2 = _project(r, x, 0.0, next_z)[0]
-				var stripe := (int(floor((_distance + next_z) / 1.5)) % 2) == 0
+				# (its color from the middle of the piece: from its end, the rounding could
+				# make it flicker)
+				var stripe := (int(floor((_distance + (zz + next_z) * 0.5) / 1.5)) % 2) == 0
 				_c.draw_line(prev, p, Color(0.95, 0.95, 0.95) if stripe else Color(0.9, 0.1, 0.2), maxf(1.0, 4.0 * Z_CAM / (next_z + Z_CAM)))
 				prev = p
 				zz = next_z
@@ -458,8 +490,8 @@ func _draw_thing(r: Rect2, t: Dictionary) -> void:
 					_c.draw_rect(Rect2(bar.position.x + bar.size.x * k / stripes, bar.position.y, bar.size.x / stripes, bar.size.y),
 						Color(0.9, 0.1, 0.2))
 			if z < 25.0:
-				_text("SLIDE", bar.get_center() + Vector2(0, bar.size.y * 0.15), int(clampf(bar.size.y * 0.5, 8, 40)),
-					Color(0.1, 0.05, 0.15), true)
+				_text("SLIDE", bar.get_center() + Vector2(0, bar.size.y * 0.15),
+					int(clampf(minf(bar.size.y * 0.5, bar.size.x * 0.26), 8, 40)), Color(0.1, 0.05, 0.15), true)
 		Kind.TRAIN:
 			_draw_box(r, lane, z, 0.9, 1.6, TRAIN_LENGTH, Color(0.3, 0.1, 0.55), PINK)
 			# Its face: two lamps and a grille
@@ -558,22 +590,32 @@ func _draw_hud(r: Rect2) -> void:
 	var mid := r.get_center()
 	if _banner_time > 0.0 and _state == State.RUN:
 		_text(_banner, mid - Vector2(0, r.size.y * 0.18), int(big * 1.6), YELLOW, true)
+	if _state == State.RUN:
+		return
+	# The title and the end of a run: a panel over the sky, above the elf's hat (the elf's
+	# hat reaches 0.58 of the screen's height)
+	var top := r.position.y + r.size.y * 0.2
+	var panel := Rect2(r.position.x, top, r.size.x, r.size.y * 0.36)
+	_c.draw_rect(panel, Color(0.02, 0.0, 0.05, 0.78))
+	_c.draw_line(panel.position, Vector2(panel.end.x, panel.position.y), PINK, 2.0)
+	_c.draw_line(Vector2(panel.position.x, panel.end.y), panel.end, PINK, 2.0)
+	var line := r.size.y
+	var small := int(big * 0.6)
+	var blink := fmod(_clock, 1.0) < 0.6
 	if _state == State.TITLE:
-		_c.draw_rect(Rect2(r.position.x, mid.y - r.size.y * 0.2, r.size.x, r.size.y * 0.4), Color(0, 0, 0, 0.55))
-		_text("ELF EXPRESS '96", mid - Vector2(0, r.size.y * 0.08), int(big * 1.7), PINK, true)
-		_text("Dodge the toy trains, jump the presents, slide under the gates.", mid + Vector2(0, r.size.y * 0.0),
-			int(big * 0.55), Color.WHITE, true)
-		_text("The longer you last, the more coins appear!", mid + Vector2(0, r.size.y * 0.06), int(big * 0.55), GOLD, true)
-		if fmod(_clock, 1.0) < 0.6:
-			_text("PRESS SPACE", mid + Vector2(0, r.size.y * 0.15), big, YELLOW, true)
-	elif _state == State.OVER:
-		_c.draw_rect(Rect2(r.position.x, mid.y - r.size.y * 0.2, r.size.x, r.size.y * 0.4), Color(0, 0, 0, 0.6))
-		_text("CRASH!", mid - Vector2(0, r.size.y * 0.09), int(big * 1.7), PINK, true)
-		_text("%d coins  ->  +%d gold for Santa" % [_coins, _last_gold], mid + Vector2(0, r.size.y * 0.0), int(big * 0.7),
-			GOLD, true)
-		_text("%d m   (best: %d m)" % [int(_distance), best], mid + Vector2(0, r.size.y * 0.06), int(big * 0.6), TEAL, true)
-		if fmod(_clock, 1.0) < 0.6:
-			_text("SPACE: run again    ESC: leave", mid + Vector2(0, r.size.y * 0.15), int(big * 0.7), YELLOW, true)
+		_text("ELF EXPRESS '96", Vector2(mid.x, top + line * 0.1), int(big * 1.7), PINK, true)
+		_text("Dodge the toy trains, jump the presents, slide under the gates.", Vector2(mid.x, top + line * 0.165),
+			small, Color.WHITE, true)
+		_text("The longer you last, the more coins appear!", Vector2(mid.x, top + line * 0.22), small, GOLD, true)
+		if blink:
+			_text("PRESS SPACE", Vector2(mid.x, top + line * 0.31), big, YELLOW, true)
+	else:
+		_text("CRASH!", Vector2(mid.x, top + line * 0.1), int(big * 1.7), PINK, true)
+		_text("%d coins  ->  +%d gold for Santa" % [_coins, _last_gold], Vector2(mid.x, top + line * 0.17),
+			int(big * 0.75), GOLD, true)
+		_text("%d m   (best: %d m)" % [int(_distance), best], Vector2(mid.x, top + line * 0.23), small, TEAL, true)
+		if blink:
+			_text("SPACE: run again    ESC: leave", Vector2(mid.x, top + line * 0.31), int(big * 0.75), YELLOW, true)
 
 
 ## Text with a dark outline. centered: around `at` (across); else from `at`. `at` is the
