@@ -27,7 +27,7 @@ var _locked := false  ## while an answer ("ORDER ACCEPTED", an error) is shown
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)  # (the whole screen: the panel in its middle)
 	# An old computer: a monospaced font everywhere on the screen
 	var mono := SystemFont.new()
 	mono.font_names = PackedStringArray(["Courier New", "DejaVu Sans Mono", "Liberation Mono", "Consolas", "monospace"])

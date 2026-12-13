@@ -72,7 +72,9 @@ var _c: CanvasItem    ## what is being drawn on (this control, or the screen)
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	# The anchors AND the offsets: set_anchors_preset() alone keeps the size the control
+	# has when it is called, and here (already in the tree) that is 0 x 0: nothing shows.
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_font = ThemeDB.fallback_font
 	_c = self
@@ -351,8 +353,10 @@ func _draw() -> void:
 
 ## The game's picture, on the screen (in the screen's own space: (0, 0) is its corner).
 func _draw_screen() -> void:
-	_c = _screen
 	var r := Rect2(Vector2.ZERO, _screen.size)
+	if r.size.x < 2.0 or r.size.y < 2.0:
+		return  # (no room to draw yet)
+	_c = _screen
 	_c.draw_rect(r, SKY_TOP)
 	_draw_world(r)
 	_draw_hud(r)

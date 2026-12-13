@@ -10,7 +10,7 @@ var _fullscreen: CheckButton
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)  # (the whole screen: the panel in its middle)
 	var panel := UIStyle.panel()
 	add_child(panel)
 
