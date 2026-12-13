@@ -64,6 +64,19 @@ and press **E** to talk. The body stays on the floor for the rest of the day, an
 elves keep away from the fire. The cutscene plays once (it is saved: come back to the game
 and the detective is already there).
 
+**Later that day, while you solve a cube**, one of the other elves leaves its work and comes
+to you, slowly, wringing its hands, looking at the floor. It stops beside you and looks up:
+*"I saw what happened... Please, tell me I'm going to be all right."* Choose your answer
+(click it, or press **1** or **2**):
+
+1. *"What are you talking about, twin?"*: its face crumples, it hides it in its hands and
+   walks back the way it came, sobbing.
+2. *"Yes. You'll be all right."*: it nods... *"Thank you."* and it goes back to work.
+
+Then you are back at your cube. It comes once (your answer is saved: `scripts/witness.gd`,
+the conversation box in `scripts/dialogue_ui.gd`). If you leave the station before it gets to
+you, it waits in front of it, staring; walk up to it, or go back to your cube.
+
 ## Arriving at the warehouse
 
 Every day, you **wake up in your bed**, in your little wooden house ("DAY 2" on the black
@@ -306,7 +319,8 @@ reindeer's departure (honk, boing, zoom and a little twinkling star), Benji's ju
 coin, jump and crash bleeps, the runner of the first evening (running steps in the snow,
 panting, a close breath), and the second morning's cutscene (a gasp, a body hitting the
 floor, a heartbeat, a phone dialing S-A-N-T-A, ringing, a muffled voice on the line, and
-the busy tone after the call).
+the busy tone after the call), and the frightened elf who comes to the station (a sniffle,
+and its sobbing as it walks away).
 
 The sounds that last (hum, drones) stay easy on the ears, even with headphones: no strong
 pure bass tone throbbing with a close neighbour (it presses on the ears), no high steady
@@ -408,6 +422,8 @@ scripts/runner.gd       Day 1, on the way to the car: someone runs at the elf in
 scripts/victim.gd       Day 2: the elf by the fire, and its collapse (posed by the cutscene's clock)
 scripts/collapse.gd     Day 2's cutscene: the collapse, the shock, the phone call to Santa, one hour later
 scripts/detective.gd    Day 2: Detective Hollis, over the body (flashlight, lines)
+scripts/witness.gd      Day 2: the frightened elf who comes to the station while you solve
+scripts/dialogue_ui.gd  A conversation box with answers to choose (the frightened elf)
 scripts/cube_coach.gd   Benji's radio: reads a cube, finds the step it is at, says how to do it (real moves)
 scripts/house.gd        The elf's house, where every day begins (waking up in bed)
 scripts/settings.gd     The player's settings (autoload)

@@ -59,6 +59,9 @@ var heard_runner := false
 ## The second morning, an elf collapsed by the fire, and Santa sent a detective
 ## (collapse.gd). Only once.
 var saw_collapse := false
+## The second day, a frightened elf came to the station (witness.gd): 0 not yet, 1 the elf
+## brushed it off (it walked away crying), 2 the elf told it it would be all right.
+var witness_answer := 0
 
 
 func _ready() -> void:
@@ -167,6 +170,11 @@ func mark_saw_collapse() -> void:
 	save_game()
 
 
+func mark_witness(answer: int) -> void:
+	witness_answer = answer
+	save_game()
+
+
 func mark_gate_open() -> void:
 	arrived = true
 	gate_open = true
@@ -192,6 +200,7 @@ func save_game() -> void:
 	cfg.set_value("game", "arcade_best", arcade_best)
 	cfg.set_value("game", "heard_runner", heard_runner)
 	cfg.set_value("game", "saw_collapse", saw_collapse)
+	cfg.set_value("game", "witness_answer", witness_answer)
 	cfg.save(SAVE_PATH)
 
 
@@ -218,6 +227,7 @@ func load_game() -> void:
 	arcade_best = _read_int(cfg, "arcade_best")
 	heard_runner = cfg.get_value("game", "heard_runner", false) == true
 	saw_collapse = cfg.get_value("game", "saw_collapse", false) == true
+	witness_answer = clampi(_read_int(cfg, "witness_answer"), 0, 2)
 
 
 func _read_int(cfg: ConfigFile, key: String) -> int:
@@ -237,6 +247,7 @@ func reset_save() -> void:
 	arcade_best = 0
 	heard_runner = false
 	saw_collapse = false
+	witness_answer = 0
 	save_game()
 	money_changed.emit(money)
 	day_changed.emit()

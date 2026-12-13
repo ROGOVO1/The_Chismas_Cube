@@ -841,6 +841,45 @@ def make_phone_voice():
     write_wav("phone_voice", normalize(x, 0.6))
 
 
+def make_sob():
+    """An elf crying (loop, witness.gd): shuddering little breaths in, then a thin,
+    broken wail on the way out, twice, a little differently."""
+    d = 3.2
+    x = np.zeros(int(d * SR))
+    for k, (pitch, length) in enumerate(((700, 0.62), (640, 0.78))):
+        start = k * d / 2 + rng.uniform(0, 0.03)
+        for i in range(4):  # the hiccups in: short, breathy, a squeak in some
+            hl = 0.07 + rng.uniform(0, 0.03)
+            tt = times(hl)
+            env = np.sin(np.pi * tt / hl) ** 2
+            hiss = band(noise(hl), lo=1400, hi=5000) * 0.45
+            squeak = np.sin(2 * np.pi * np.cumsum(pitch * 1.3 * (1 + 0.2 * tt / hl) * np.ones_like(tt)) / SR) * 0.25 * (i % 2)
+            add(x, (hiss + squeak) * env, (start + i * 0.13) * SR, circular=True)
+        tt = times(length)  # the wail out: falls, trembles, breaks
+        f = pitch * (1 - 0.3 * tt / length) * (1 + 0.04 * np.sin(2 * np.pi * 7 * tt))
+        phase = np.cumsum(f) / SR
+        voiced = band(2 * (phase % 1) - 1, lo=500, hi=3200) * 0.55
+        breath = band(noise(length), lo=700, hi=3500) * 0.35
+        env = np.minimum(1.0, tt / 0.05) * np.exp(-tt / (length * 0.45)) * (1 - 0.6 * (np.sin(2 * np.pi * 5 * tt) > 0.7))
+        add(x, (voiced + breath) * env, (start + 0.58) * SR, circular=True)
+    write_wav("sob", normalize(band(x, hi=6000), 0.7), loop=True)
+
+
+def make_sniffle():
+    """Two quick, wet sniffs through the nose, and a shaky little breath out."""
+    d = 0.9
+    out = np.zeros(int(d * SR))
+    for start, length in ((0.0, 0.11), (0.17, 0.14)):
+        tt = times(length)
+        env = np.minimum(1.0, tt / 0.015) * np.exp(-tt / (length * 0.5))
+        add(out, band(noise(length), lo=900, hi=4500) * env * 0.8, start * SR)
+    length = 0.4
+    tt = times(length)
+    env = np.sin(np.pi * tt / length) ** 2 * (1 + 0.4 * np.sin(2 * np.pi * 9 * tt))
+    add(out, band(noise(length), lo=400, hi=2000) * env * 0.35, 0.42 * SR)
+    write_wav("sniffle", normalize(out, 0.8))
+
+
 if __name__ == "__main__":
     print("Making the sounds in", os.path.normpath(OUT))
     make_click()
@@ -894,3 +933,5 @@ if __name__ == "__main__":
     make_ring()
     make_hangup()
     make_phone_voice()
+    make_sob()
+    make_sniffle()

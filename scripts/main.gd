@@ -19,7 +19,7 @@ extends Node3D
 ## quota of gold is earned -> the reindeer is called at the terminal -> its car waits in
 ## front of the gate -> E on it: home, and the next day begins (the scene starts again).
 
-enum Mode { WALK, SOLVE, CUTSCENE, KEYPAD, TERMINAL, ARCADE }
+enum Mode { WALK, SOLVE, CUTSCENE, KEYPAD, TERMINAL, ARCADE, TALK }
 ## Where the cube is
 enum Station { EMPTY, INCOMING, READY, OUTGOING, SCRAPPING }
 
@@ -30,6 +30,10 @@ const CUBIE_SIZE := 0.25          ## Size of a cubie, in metres
 const CUBE_LAYER := 2             ## Collision layer of the cube (see rubik_cube.gd)
 const PLAYER_START := Vector3(0, 0.1, 7.0)
 const USE_DISTANCE := 2.8
+## The second day: s of solving (after the collapse) before the frightened elf comes
+const WITNESS_DELAY := 12.0
+const WITNESS_LINE := "I saw what happened... Please, tell me I'm going to be all right."
+const WITNESS_ANSWERS := ["What are you talking about, twin?", "Yes. You'll be all right."]
 const HOVER := 0.5                ## The cube floats this high above the station...
 const HELD_LIFT := 0.5            ## ...and rises this much higher while the elf solves it
 const CUBE_LIGHT := 1.3           ## The lamp that lights the cube while it is solved
@@ -50,6 +54,15 @@ var runner: Runner  ## the first evening, someone runs at the elf on the way to 
 var victim: Victim  ## the second day: the elf by the fire (it collapses as the elf comes in)
 var detective: Detective  ## the second day, once Santa has sent them: by the body
 var collapse: Collapse  ## the second morning's cutscene, while it plays
+var witness: Witness  ## the second day, the frightened elf who comes to the station
+var dialogue: DialogueUI  ## a conversation, with answers to choose (Mode.TALK)
+var _solve_time := 0.0  ## s spent solving on the second day, after the collapse
+var _talk_return := Mode.WALK  ## the mode to go back to after a conversation
+var _talk_view := Vector2.ZERO  ## the elf's yaw and pitch, turning to whoever talks
+var _talk_from := Transform3D()  ## the solve camera, as the conversation started
+var _talk_fov := 50.0
+var _talk_blend := 1.0  ## 0 -> 1: the solve camera glides to the elf's eyes
+var _talk_tween: Tween
 var env: Environment
 var sun: DirectionalLight3D
 var solve_camera: Camera3D
@@ -454,6 +467,100 @@ func _talk_to_detective() -> void:
 	_show_message("The detective: \"%s\"" % detective.talk(), 8.0)
 
 
+# --- The second day: a frightened elf comes to the station --------------------------------
+
+## The second day, after the collapse: once the elf has been solving for a while, one of
+## the others comes to them, slowly (witness.gd). Once (GameState.witness_answer).
+func _update_witness(delta: float) -> void:
+	if GameState.day != 2 or not GameState.saw_collapse or GameState.witness_answer != 0 or collapse:
+		return
+	if not is_instance_valid(witness):
+		if mode == Mode.SOLVE:
+			_solve_time += delta
+			if _solve_time > WITNESS_DELAY:
+				witness = Witness.new()
+				witness.player = player
+				add_child(witness)
+		return
+	witness.come_close = mode == Mode.SOLVE
+	if witness.wants_to_talk():
+		_start_witness_talk()
+
+
+## It is there, beside the elf: the camera turns to it (gliding from the cube, if the elf
+## was solving), and it speaks.
+func _start_witness_talk() -> void:
+	_talk_return = mode
+	_set_mode(Mode.TALK, false)
+	player.velocity = Vector3.ZERO
+	witness.come_close = false
+	witness.talk()
+	_talk_view = Vector2(player.rotation.y, player.get_pitch())
+	if solve_camera.current:
+		_talk_from = solve_camera.global_transform
+		_talk_fov = solve_camera.fov
+		_talk_blend = 0.0
+	else:
+		_talk_blend = 1.0
+	if _message_tween:
+		_message_tween.kill()
+	message_label.modulate.a = 0.0
+	dialogue.close()
+	_talk_tween = create_tween()
+	_talk_tween.tween_interval(1.0)
+	_talk_tween.tween_callback(dialogue.ask.bind("The elf", WITNESS_LINE, WITNESS_ANSWERS))
+
+
+## The elf's eyes turn to the frightened elf's face (the solve camera glides there first).
+func _update_talk_camera(delta: float) -> void:
+	if is_instance_valid(witness):
+		var want := player.view_toward(witness.face_point())
+		var k := 1.0 - exp(-5.0 * delta)
+		_talk_view = Vector2(lerp_angle(_talk_view.x, want.x, k), lerpf(_talk_view.y, want.y, k))
+		player.set_view(_talk_view.x, _talk_view.y)
+	if _talk_blend < 1.0:
+		_talk_blend = minf(_talk_blend + delta / 0.9, 1.0)
+		var s := smoothstep(0.0, 1.0, _talk_blend)
+		solve_camera.global_transform = _talk_from.interpolate_with(player.camera.global_transform, s)
+		solve_camera.fov = lerpf(_talk_fov, player.camera.fov, s)
+		if _talk_blend >= 1.0:
+			player.camera.current = true
+			solve_camera.fov = _talk_fov
+
+
+## 0: "What are you talking about, twin?" (it walks away crying); 1: "Yes. You'll be all
+## right." ("Thank you."). Saved: it does not come again.
+func _on_witness_answer(index: int) -> void:
+	if mode != Mode.TALK or not is_instance_valid(witness):
+		return
+	var kind := index == 1
+	GameState.mark_witness(2 if kind else 1)
+	witness.answer(kind)
+	dialogue.say("You", WITNESS_ANSWERS[index])
+	_talk_tween = create_tween()
+	_talk_tween.tween_interval(2.0)
+	if kind:
+		_talk_tween.tween_callback(dialogue.say.bind("The elf", "...Thank you."))
+	else:
+		_talk_tween.tween_callback(dialogue.say.bind("", "(Its face crumples. It hides it in its hands, turns away, and walks off, sobbing.)"))
+	_talk_tween.tween_interval(3.2)
+	_talk_tween.tween_callback(_end_witness_talk)
+
+
+## Back to the cube (if it is still on the station), or to walking.
+func _end_witness_talk() -> void:
+	_talk_tween = null
+	dialogue.close()
+	if _talk_blend < 1.0:  # (cannot happen: the camera got there long ago)
+		_talk_blend = 1.0
+		player.camera.current = true
+		solve_camera.fov = _talk_fov
+	if _talk_return == Mode.SOLVE and station == Station.READY:
+		_set_mode(Mode.SOLVE, false)
+	else:
+		_set_mode(Mode.WALK, false)
+
+
 ## E on the parked car: the elf gets in, the screen goes black... and the next day begins.
 func _go_home() -> void:
 	if pickup == null or not pickup.is_parked or mode != Mode.WALK:
@@ -795,8 +902,9 @@ func _set_mode(new_mode: Mode, with_sound := true) -> void:
 	keypad.visible = mode == Mode.KEYPAD
 	terminal.visible = mode == Mode.TERMINAL
 	arcade.visible = mode == Mode.ARCADE
+	dialogue.visible = mode == Mode.TALK
 	radio_panel.visible = mode == Mode.SOLVE and _radio_open
-	top_hud.visible = mode != Mode.CUTSCENE and mode != Mode.ARCADE  # (the arcade covers the screen)
+	top_hud.visible = mode != Mode.CUTSCENE and mode != Mode.ARCADE and mode != Mode.TALK  # (the arcade covers the screen)
 	_drag_body = null
 	_orbiting = false
 	if mode == Mode.WALK or mode == Mode.KEYPAD or mode == Mode.TERMINAL or mode == Mode.ARCADE:
@@ -924,7 +1032,10 @@ func _process(delta: float) -> void:
 		_update_cube_light()
 		if radio_panel.visible:
 			_update_radio_view(false)
+		_update_witness(delta)
 		return
+	if mode == Mode.TALK:
+		_update_talk_camera(delta)
 	if mode == Mode.WALK:
 		if warehouse.benji.should_scare(player.global_position):
 			_benji_scare()
@@ -934,6 +1045,9 @@ func _process(delta: float) -> void:
 		if _should_collapse():
 			_start_collapse()
 			return
+		_update_witness(delta)
+		if mode != Mode.WALK:
+			return  # (the frightened elf came up: a conversation)
 		_update_walk_hud(delta)
 	# The cube floats gently above the station.
 	if station == Station.READY:
@@ -1026,6 +1140,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if paused or mode == Mode.CUTSCENE:
 		return  # (in the car, Enter and the mouse are handled by arrival.gd)
+	if mode == Mode.TALK:
+		dialogue.handle_key(event)  # (the answers: 1, 2... or a click)
+		return
 	if _is_quota_key(event):
 		_debug_meet_quota()
 		return
@@ -1271,6 +1388,11 @@ func _build_ui() -> void:
 	arcade.visible = false
 	arcade.paid.connect(_on_arcade_paid)
 	root.add_child(arcade)
+
+	dialogue = DialogueUI.new()
+	dialogue.visible = false
+	dialogue.chosen.connect(_on_witness_answer)
+	root.add_child(dialogue)
 
 	# Benji's scare: a white flash, and his shout
 	_flash = _full_rect(ColorRect.new()) as ColorRect
@@ -1576,7 +1698,9 @@ func _set_paused(value: bool) -> void:
 		runner.set_paused(value)
 	if is_instance_valid(collapse):
 		collapse.set_paused(value)
-	for tween: Tween in [_wake_tween, _home_tween, _scare_tween]:
+	if is_instance_valid(witness):
+		witness.set_paused(value)
+	for tween: Tween in [_wake_tween, _home_tween, _scare_tween, _talk_tween]:
 		if tween and tween.is_valid():
 			if value:
 				tween.pause()
