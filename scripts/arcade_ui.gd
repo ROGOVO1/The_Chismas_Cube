@@ -31,9 +31,7 @@ const GRAVITY := 28.0
 const SLIDE_TIME := 0.6
 const TRAIN_LENGTH := 5.0
 const RUSH_EVERY := 30.0    ## seconds between two coin rushes
-const MARQUEE := 58.0       ## px: the band above the screen's frame (the game's name)
-const DECK := 64.0          ## px: the band below it (the controls)
-const FRAME := 28.0         ## px: the frame around the screen
+const DECOR_EVERY := 6.0    ## m between two pines along the tracks (on each side)
 
 const SKY_TOP := Color(0.08, 0.02, 0.2)
 const SKY_LOW := Color(0.95, 0.3, 0.55)
@@ -85,7 +83,7 @@ func _ready() -> void:
 	add_child(_screen)
 	resized.connect(_place_screen)
 	_rng.randomize()
-	for i in 40:
+	for i in 70:
 		_snow.append(Vector2(_rng.randf(), _rng.randf()))
 	_place_screen()
 
@@ -321,13 +319,9 @@ func _collide() -> void:
 
 # --- Drawing ------------------------------------------------------------------------------
 
-## The cabinet's screen (4:3): as big as it can be, with its frame, the marquee above and
-## the controls below, all inside the view (1280 x 720 at least, with the game's settings).
+## The game fills the whole view (fullscreen), whatever its shape.
 func _screen_rect() -> Rect2:
-	var room := Vector2(size.x - FRAME * 2.0 - 40.0, size.y - FRAME * 2.0 - MARQUEE - DECK)
-	var h := maxf(minf(room.y, room.x * 0.75), 60.0)
-	var w := h * 4.0 / 3.0
-	return Rect2((size.x - w) / 2.0, MARQUEE + FRAME + (room.y - h) / 2.0, w, h)
+	return Rect2(Vector2.ZERO, size)
 
 
 ## The screen (a child, which cuts the game at its edges) follows the view's size.
@@ -340,34 +334,19 @@ func _place_screen() -> void:
 
 
 ## Where a point of the tracks is on the screen. x: across (a track is 1), y: up (m), z:
-## ahead of the elf. Returns [position, scale].
+## ahead of the elf. Returns [position, scale]. Sizes follow the screen's height: on a
+## wide screen, more of the snowy fields shows on the sides.
 func _project(r: Rect2, x: float, y: float, z: float) -> Array:
 	var s := Z_CAM / (maxf(z, -1.2) + Z_CAM)
 	var horizon := r.position.y + r.size.y * 0.4
 	var feet := r.position.y + r.size.y * 0.9
-	var lane_w := r.size.x * 0.24
+	var lane_w := r.size.y * 0.32
 	var p := Vector2(r.position.x + r.size.x / 2.0 + x * lane_w * s, horizon + (feet - horizon) * s - y * lane_w * 0.85 * s)
 	return [p, s * lane_w]
 
 
 func _draw() -> void:
-	_c = self
-	_c.draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.8))
-	var r := _screen_rect()
-	# The cabinet around the screen: a neon frame, the marquee above, the controls below.
-	# (The screen itself is drawn by its own child, _draw_screen().)
-	var bezel := r.grow(FRAME)
-	_c.draw_rect(bezel, Color(0.06, 0.04, 0.1))
-	_c.draw_rect(bezel, PINK, false, 4.0)
-	_c.draw_rect(r.grow(6.0), TEAL, false, 2.0)
-	var marquee := Rect2(bezel.position.x, bezel.position.y - MARQUEE + 6.0, bezel.size.x, MARQUEE - 12.0)
-	_c.draw_rect(marquee, Color(0.1, 0.03, 0.14))
-	_c.draw_rect(marquee, PINK, false, 3.0)
-	_text("ELF EXPRESS '96", marquee.get_center() + Vector2(0, 11.0), 32, YELLOW, true)
-	_text("LEFT/RIGHT (A/D): change track    UP/W/SPACE: jump    DOWN/S: slide    ESC: leave",
-		Vector2(bezel.get_center().x, bezel.end.y + 24.0), 16, Color(0.85, 0.85, 0.95), true)
-	_text("%d coins = 1 gold for Santa (it counts for the quota)" % COINS_PER_GOLD,
-		Vector2(bezel.get_center().x, bezel.end.y + 46.0), 15, GOLD, true)
+	draw_rect(Rect2(Vector2.ZERO, size), Color.BLACK)  # (the game itself is drawn by _draw_screen())
 
 
 ## The game's picture, on the screen (in the screen's own space: (0, 0) is its corner).
@@ -401,8 +380,9 @@ func _draw_world(r: Rect2) -> void:
 		var half := sqrt(maxf(sun_r * sun_r - dy * dy, 0.0))
 		_c.draw_rect(Rect2(sun.x - half, sun.y - dy, half * 2.0, 2.0 + (4 - k) * 1.2), SKY_LOW)
 	_c.draw_rect(Rect2(r.position.x, horizon - 2.0, r.size.x, r.end.y - horizon + 2.0), GROUND)
-	for i in 14:
-		var px := r.position.x + (i + 0.5) / 14.0 * r.size.x
+	var pines := maxi(14, int(r.size.x / r.size.y * 10.5))
+	for i in pines:
+		var px := r.position.x + (i + 0.5) / pines * r.size.x
 		var ph := r.size.y * (0.05 + 0.04 * sin(i * 2.3))
 		var pine := PackedVector2Array([Vector2(px - ph * 0.4, horizon), Vector2(px, horizon - ph), Vector2(px + ph * 0.4, horizon)])
 		_c.draw_colored_polygon(pine, Color(0.05, 0.02, 0.1))
@@ -438,17 +418,57 @@ func _draw_world(r: Rect2) -> void:
 				seg += 1
 				if seg > 60:
 					break
-	# The things, far ones first; the elf between them
+	# The things and the pines along the tracks, far ones first; the elf between them
 	var order := _things.duplicate()
+	order.append_array(_roadside())
 	order.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["z"]) > float(b["z"]))
 	var drawn_elf := false
 	for t in order:
 		if not drawn_elf and float(t["z"]) < -0.3:
 			_draw_elf(r)
 			drawn_elf = true
-		_draw_thing(r, t)
+		if t.has("pine"):
+			_draw_pine(r, t)
+		else:
+			_draw_thing(r, t)
 	if not drawn_elf:
 		_draw_elf(r)
+
+
+## The snowy pines along the tracks, on both sides, where they are now: [{"pine", "x",
+## "z", "h"}]. They stay in place on the ground (each one keeps its spot and its size).
+func _roadside() -> Array[Dictionary]:
+	var pines: Array[Dictionary] = []
+	var z := Z_FAR - fmod(_distance, DECOR_EVERY)
+	while z > -1.5:
+		var n := roundi((_distance + z) / DECOR_EVERY)  # (which pine: the same one as it comes closer)
+		for side: int in [-1, 1]:
+			var k := absf(sin(n * 12.9898 + side * 78.233))  # (a number of its own, 0 to 1)
+			pines.append({"pine": true, "x": side * (2.3 + k * 1.6), "z": z + k * 2.0, "h": 1.7 + k * 1.1})
+		z -= DECOR_EVERY
+	return pines
+
+
+## A snowy pine: two tiers, snow on their edges, a trunk.
+func _draw_pine(r: Rect2, t: Dictionary) -> void:
+	var x: float = t["x"]
+	var z: float = t["z"]
+	var h: float = t["h"]
+	if z > Z_FAR or z < -1.0:
+		return
+	var base: Vector2 = _project(r, x, 0.0, z)[0]
+	var unit: float = _project(r, x, 0.0, z)[1]
+	var up := unit * 0.85  # (a meter up, on the screen)
+	var dark := Color(0.06, 0.2, 0.16).lerp(GROUND, clampf(z / Z_FAR, 0.0, 1.0) * 0.6)  # (far ones fade)
+	_c.draw_rect(Rect2(base.x - unit * 0.06, base.y - up * 0.35, unit * 0.12, up * 0.35), Color(0.25, 0.13, 0.1))
+	for tier in 2:
+		var low := base.y - up * (0.3 + tier * h * 0.35)
+		var half := unit * h * (0.32 - tier * 0.1)
+		var tip := Vector2(base.x, low - up * h * (0.6 - tier * 0.05))
+		_c.draw_colored_polygon(PackedVector2Array([Vector2(base.x - half, low), tip, Vector2(base.x + half, low)]), dark)
+		var snow := Color(0.9, 0.92, 1.0, 0.85)
+		_c.draw_line(tip, tip.lerp(Vector2(base.x - half, low), 0.35), snow, maxf(1.0, unit * 0.05))
+		_c.draw_line(tip, tip.lerp(Vector2(base.x + half, low), 0.35), snow, maxf(1.0, unit * 0.05))
 
 
 func _draw_thing(r: Rect2, t: Dictionary) -> void:
@@ -594,8 +614,8 @@ func _draw_hud(r: Rect2) -> void:
 		return
 	# The title and the end of a run: a panel over the sky, above the elf's hat (the elf's
 	# hat reaches 0.58 of the screen's height)
-	var top := r.position.y + r.size.y * 0.2
-	var panel := Rect2(r.position.x, top, r.size.x, r.size.y * 0.36)
+	var top := r.position.y + r.size.y * 0.17
+	var panel := Rect2(r.position.x, top, r.size.x, r.size.y * 0.39)
 	_c.draw_rect(panel, Color(0.02, 0.0, 0.05, 0.78))
 	_c.draw_line(panel.position, Vector2(panel.end.x, panel.position.y), PINK, 2.0)
 	_c.draw_line(Vector2(panel.position.x, panel.end.y), panel.end, PINK, 2.0)
@@ -603,19 +623,22 @@ func _draw_hud(r: Rect2) -> void:
 	var small := int(big * 0.6)
 	var blink := fmod(_clock, 1.0) < 0.6
 	if _state == State.TITLE:
-		_text("ELF EXPRESS '96", Vector2(mid.x, top + line * 0.1), int(big * 1.7), PINK, true)
-		_text("Dodge the toy trains, jump the presents, slide under the gates.", Vector2(mid.x, top + line * 0.165),
+		_text("ELF EXPRESS '96", Vector2(mid.x, top + line * 0.09), int(big * 1.7), PINK, true)
+		_text("Dodge the toy trains, jump the presents, slide under the gates.", Vector2(mid.x, top + line * 0.15),
 			small, Color.WHITE, true)
-		_text("The longer you last, the more coins appear!", Vector2(mid.x, top + line * 0.22), small, GOLD, true)
+		_text("The longer you last, the more coins appear!   %d coins = 1 gold for Santa." % COINS_PER_GOLD,
+			Vector2(mid.x, top + line * 0.2), small, GOLD, true)
+		_text("LEFT/RIGHT (A/D): change track    UP/W/SPACE: jump    DOWN/S: slide    ESC: leave",
+			Vector2(mid.x, top + line * 0.255), int(small * 0.85), Color(0.8, 0.8, 0.9), true)
 		if blink:
-			_text("PRESS SPACE", Vector2(mid.x, top + line * 0.31), big, YELLOW, true)
+			_text("PRESS SPACE", Vector2(mid.x, top + line * 0.345), big, YELLOW, true)
 	else:
-		_text("CRASH!", Vector2(mid.x, top + line * 0.1), int(big * 1.7), PINK, true)
-		_text("%d coins  ->  +%d gold for Santa" % [_coins, _last_gold], Vector2(mid.x, top + line * 0.17),
+		_text("CRASH!", Vector2(mid.x, top + line * 0.09), int(big * 1.7), PINK, true)
+		_text("%d coins  ->  +%d gold for Santa" % [_coins, _last_gold], Vector2(mid.x, top + line * 0.165),
 			int(big * 0.75), GOLD, true)
-		_text("%d m   (best: %d m)" % [int(_distance), best], Vector2(mid.x, top + line * 0.23), small, TEAL, true)
+		_text("%d m   (best: %d m)" % [int(_distance), best], Vector2(mid.x, top + line * 0.225), small, TEAL, true)
 		if blink:
-			_text("SPACE: run again    ESC: leave", Vector2(mid.x, top + line * 0.31), int(big * 0.75), YELLOW, true)
+			_text("SPACE: run again    ESC: leave", Vector2(mid.x, top + line * 0.33), int(big * 0.75), YELLOW, true)
 
 
 ## Text with a dark outline. centered: around `at` (across); else from `at`. `at` is the

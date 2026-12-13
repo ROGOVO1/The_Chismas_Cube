@@ -15,6 +15,7 @@ const CABINET := Vector3(5.3, 0, -6.0)       ## the arcade cabinet (it faces +Z)
 const SCREEN := Vector3(5.3, 1.31, -5.91)    ## the middle of its screen
 const BALL := Vector3(5.0, 4.0, -3.6)        ## the mirror ball (it hangs from the girder at x = 5)
 const BOOMBOX := Vector3(7.05, 0.72, -1.7)
+const COIN_SIGN := Vector3(6.3, 0, -5.75)    ## "GAIN EASY COIN HERE", right of the cabinet
 const PLAY_RANGE := 2.4
 const NEON_PINK := Color(1.0, 0.2, 0.7)
 const NEON_TEAL := Color(0.1, 0.95, 0.85)
@@ -22,6 +23,7 @@ const NEON_YELLOW := Color(1.0, 0.9, 0.15)
 const NEON_PURPLE := Color(0.6, 0.3, 1.0)
 
 var _ball: Node3D
+var _sign_coin: Node3D  ## the gold coin spinning on top of the "GAIN EASY COIN HERE" sign
 var _lights: Array[OmniLight3D] = []
 var _screen_mat: StandardMaterial3D
 var _music: AudioStreamPlayer3D
@@ -33,6 +35,7 @@ func _ready() -> void:
 	rng.seed = 1996
 	_build_carpet(rng)
 	_build_cabinet()
+	_build_coin_sign()
 	_build_sign()
 	_build_lounge()
 	_build_boombox()
@@ -54,6 +57,7 @@ func is_aimed_at(player: Player) -> bool:
 func _process(delta: float) -> void:
 	_time += delta
 	_ball.rotation.y = fmod(_time * 0.6, TAU)
+	_sign_coin.rotation.y = fmod(_time * 2.5, TAU)
 	# The colored lights circle around the ball, and their colors drift
 	for i in _lights.size():
 		var a := _time * 0.8 + TAU * i / _lights.size()
@@ -179,6 +183,35 @@ func _build_cabinet() -> void:
 	light.position = Vector3(0, 1.35, 0.6)
 	g.add_child(light)
 	Props.solid_box(g, Vector3(0.82, 2.1, 0.82), Vector3(0, 1.05, 0.03))
+
+
+## Right of the cabinet, a sign on a post, turned toward the corner: "GAIN EASY COIN HERE"
+## in neon, a neon arrow pointing at the cabinet, and a gold coin spinning on top.
+func _build_coin_sign() -> void:
+	var g := Props.group(self, COIN_SIGN + Vector3(0, Warehouse.FLOOR, 0), -24.0)
+	var post := Props.mat(Color(0.1, 0.1, 0.12), 0.5, 0.5)
+	Props.box(g, Vector3(0.3, 0.03, 0.3), Vector3(0, 0.015, 0), post)
+	Props.box(g, Vector3(0.06, 1.9, 0.06), Vector3(0, 0.95, 0), post)
+	Props.box(g, Vector3(0.8, 0.5, 0.04), Vector3(0, 1.7, 0.04), Props.mat(Color(0.05, 0.02, 0.09), 0.5))  # front at z 0.06
+	var frame := Props.glow(NEON_TEAL, 1.4)
+	for y in [1.46, 1.94]:
+		Props.no_shadow(Props.box(g, Vector3(0.76, 0.012, 0.006), Vector3(0, y, 0.063), frame))
+	for x in [-0.38, 0.38]:
+		Props.no_shadow(Props.box(g, Vector3(0.012, 0.48, 0.006), Vector3(x, 1.7, 0.063), frame))
+	Props.text(g, "GAIN EASY\nCOIN HERE", 64, NEON_YELLOW, Vector3(0, 1.7, 0.068), 0.00165, false)  # 0.56 x 0.29 m
+	# The arrow, under the board: to the left, toward the cabinet
+	var arrow := Props.glow(NEON_PINK, 1.6)
+	var tip := Vector3(-0.3, 1.32, 0.05)
+	Props.no_shadow(Props.limb(g, Vector3(0.25, 1.32, 0.05), tip, 0.015, arrow))
+	Props.no_shadow(Props.limb(g, tip, tip + Vector3(0.12, 0.08, 0), 0.015, arrow))
+	Props.no_shadow(Props.limb(g, tip, tip + Vector3(0.12, -0.08, 0), 0.015, arrow))
+	# The coin, standing on the board, spinning (_process): a G on both faces
+	_sign_coin = Optimize.moving(Props.group(g, Vector3(0, 2.05, 0.04)))  # (its edge on the board)
+	Props.cylinder(_sign_coin, 0.1, 0.1, 0.025, Vector3.ZERO, Props.glow(Color(1.0, 0.78, 0.2), 0.9), Vector3(90, 0, 0), 24)
+	for face in [-1, 1]:
+		Props.text(_sign_coin, "G", 64, Color(0.45, 0.25, 0.02), Vector3(0, 0, face * 0.0135), 0.0018, false,
+			Vector3(0, 0 if face > 0 else 180, 0))
+	Props.solid_box(g, Vector3(0.12, 2.0, 0.12), Vector3(0, 1.0, 0))
 
 
 ## Behind the cabinet, a black board on two posts: "BREAK CORNER" in neon, Memphis shapes.
