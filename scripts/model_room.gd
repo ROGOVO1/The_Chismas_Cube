@@ -84,6 +84,7 @@ func _models() -> Array:
 		["Courier", "Characters.courier()", _courier],
 		["Reporter", "Characters.reporter()", _reporter],
 		["Lead investigator", "Characters.lead_investigator()", _lead_investigator],
+		["Detective Hollis", "Characters.detective()  -  detective.gd, day 2", _detective],
 	]
 	for entry: Array in Characters.INVESTIGATORS:
 		models.append([entry[0], "Characters.investigator()", _investigator.bind(entry[1])])
@@ -152,6 +153,10 @@ func _santa(g: Node3D) -> void:
 
 func _lead_investigator(g: Node3D) -> void:
 	Characters.lead_investigator(g, Vector3.ZERO)
+
+
+func _detective(g: Node3D) -> void:
+	Characters.detective(g, Vector3.ZERO)
 
 
 func _mrs_claus(g: Node3D) -> void:

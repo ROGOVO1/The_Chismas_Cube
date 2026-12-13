@@ -683,6 +683,164 @@ def make_crash():
     x *= np.exp(-t * 4.5)
     write_wav("crash", normalize(x, 0.7))
 
+# --- Day 1: someone sprints at the elf. Day 2: an elf collapses, a call to Santa ------
+
+def make_run_steps():
+    """Someone sprinting in the snow (runner.gd): a hard strike, a crunch all at once, the
+    thud of the weight landing, a spray of snow."""
+    for i in range(1, 4):
+        d = 0.28
+        t = times(d)
+        x = np.zeros(len(t))
+        grain_t = times(0.006)
+        for _ in range(70):
+            grain = band(noise(0.006), lo=900, hi=5500) * np.sin(np.pi * grain_t / 0.006)
+            add(x, grain * rng.uniform(0.3, 1.0), rng.uniform(0, 0.09) * SR)
+        f = rng.uniform(55, 75) * (1 + 0.8 * np.exp(-t / 0.015))
+        x += np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t / 0.05) * 1.4
+        x += band(noise(d), lo=2500, hi=7000) * np.exp(-np.maximum(t - 0.05, 0) / 0.06) * (t > 0.04) * 0.25
+        x *= np.minimum(1.0, t / 0.003) * np.exp(-t / 0.12)
+        write_wav(f"run_snow_{i}", normalize(x, 0.8))
+
+
+def make_pant():
+    """The runner's breath (loop): four ragged breaths, a short hiss in, a longer breath
+    out with a low rasp in it."""
+    d = 2.0
+    x = np.zeros(int(d * SR))
+    for k in range(4):
+        start = k * d / 4 + rng.uniform(0, 0.02)
+        length = 0.16
+        tt = times(length)
+        add(x, band(noise(length), lo=1200, hi=4200) * np.sin(np.pi * tt / length) ** 2 * 0.5, start * SR, circular=True)
+        length = 0.27
+        tt = times(length)
+        env = np.minimum(1.0, tt / 0.02) * np.exp(-tt / 0.12)
+        phase = np.cumsum(rng.uniform(85, 100) * (1 - 0.15 * tt / length)) / SR
+        rasp = band(2 * (phase % 1) - 1, lo=200, hi=1500) * 0.35
+        add(x, (band(noise(length), lo=400, hi=2200) + rasp) * env, (start + 0.19) * SR, circular=True)
+    write_wav("pant", normalize(band(x, hi=6000), 0.7), loop=True)
+
+
+def make_breath_close():
+    """Right at the elf's ear, out of nowhere: a long, rough breath out, a growl in it."""
+    d = 1.3
+    t = times(d)
+    env = np.minimum(1.0, t / 0.03) * np.exp(-t / 0.4)
+    phase = np.cumsum(70 * (1 - 0.2 * t / d)) / SR
+    x = band(noise(d), lo=300, hi=3000) + band(2 * (phase % 1) - 1, lo=60, hi=900) * 0.8
+    x *= env * (1 + 0.5 * np.sin(2 * np.pi * 23 * t))  # (the rasp)
+    x += band(noise(d), lo=5000, hi=9000) * env * 0.2  # (so close: the hiss of it)
+    write_wav("breath_close", normalize(x, 0.9))
+
+
+def make_gasp():
+    """An elf's last gasp (collapse.gd): a sharp breath in, a strangled little cry that
+    cracks and falls, then two clicks of the throat."""
+    d = 1.1
+    out = np.zeros(int(d * SR))
+    length = 0.35
+    tt = times(length)
+    add(out, band(noise(length), lo=1500, hi=6000) * np.sin(np.pi * tt / length) ** 0.7 * (0.3 + tt / length) * 0.7, 0)
+    length = 0.45
+    tt = times(length)
+    f = 520 * (1 + 0.15 * np.exp(-tt / 0.05)) * (1 - 0.35 * tt / length) * (1 + 0.03 * np.sin(2 * np.pi * 11 * tt))
+    phase = np.cumsum(f) / SR
+    voice = band(2 * (phase % 1) - 1, lo=600, hi=3500) + 0.4 * band(noise(length), lo=1000, hi=3000)
+    add(out, voice * np.minimum(1.0, tt / 0.02) * np.exp(-tt / 0.18) * 0.8, 0.33 * SR)
+    for start in (0.8, 0.92):
+        add(out, band(noise(0.04), lo=300, hi=2000) * decay(int(0.04 * SR), 0.008) * 0.6, start * SR)
+    write_wav("gasp", normalize(out, 0.85))
+
+
+def make_thud():
+    """A body falls on the concrete: a heavy, dull thump, the cloth, then a smaller knock."""
+    d = 0.9
+    t = times(d)
+    f = 50 + 60 * np.exp(-t / 0.03)
+    x = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t / 0.12) * 1.3
+    x += band(noise(d), lo=150, hi=1200) * np.exp(-t / 0.05) * 0.6
+    x += band(noise(d), lo=1500, hi=5000) * np.exp(-t / 0.15) * 0.08
+    kt = times(0.12)
+    knock = np.sin(2 * np.pi * 140 * kt) * np.exp(-kt / 0.02) + band(noise(0.12), lo=600, hi=3000) * np.exp(-kt / 0.01) * 0.5
+    add(x, knock * 0.35, 0.17 * SR)
+    x *= np.minimum(1.0, t / 0.002)
+    write_wav("thud", normalize(np.tanh(x * 1.2), 0.9))
+
+
+def make_heartbeat():
+    """One heartbeat, heard from the inside: lub-dub."""
+    out = np.zeros(int(0.6 * SR))
+    for start, f0, amp in ((0.0, 55, 1.0), (0.17, 70, 0.7)):
+        tt = times(0.25)
+        f = f0 * (1 + 0.4 * np.exp(-tt / 0.02))
+        add(out, np.sin(2 * np.pi * np.cumsum(f) / SR) * np.minimum(1.0, tt / 0.004) * np.exp(-tt / 0.06) * amp, start * SR)
+    write_wav("heartbeat", normalize(band(out, hi=300), 0.95))
+
+
+def phone_line(x):
+    """Through a telephone: only its narrow band."""
+    return band(x, lo=330, hi=3300)
+
+
+def make_dial():
+    """The elf dials Santa: S-A-N-T-A on a telephone's keys (7 2 6 8 2)."""
+    rows, cols = {"2": 697, "6": 770, "7": 852, "8": 852}, {"2": 1336, "6": 1477, "7": 1209, "8": 1336}
+    out = np.zeros(int(0.95 * SR))
+    tt = times(0.1)
+    env = np.minimum(1.0, tt / 0.005) * np.minimum(1.0, (0.1 - tt) / 0.005)
+    for k, key in enumerate("72682"):
+        tone = (np.sin(2 * np.pi * rows[key] * tt) + np.sin(2 * np.pi * cols[key] * tt)) * 0.4 * env
+        add(out, tone, (0.05 + k * 0.17) * SR)
+    write_wav("dial", normalize(phone_line(out), 0.5))
+
+
+def make_ring():
+    """The line rings, in the phone: two tones together, for a second."""
+    d = 1.1
+    t = times(d)
+    x = (np.sin(2 * np.pi * 440 * t) + np.sin(2 * np.pi * 480 * t)) * np.minimum(1.0, t / 0.02) * np.minimum(1.0, (d - t) / 0.02)
+    write_wav("ring", normalize(phone_line(x), 0.45))
+
+
+def make_hangup():
+    """The other end hangs up: a click, then the busy tone, three times."""
+    out = np.zeros(int(1.6 * SR))
+    add(out, band(noise(0.03), lo=800, hi=5000) * decay(int(0.03 * SR), 0.005) * 0.8, 0)
+    tt = times(0.25)
+    env = np.minimum(1.0, tt / 0.01) * np.minimum(1.0, (0.25 - tt) / 0.01)
+    for k in range(3):
+        add(out, (np.sin(2 * np.pi * 480 * tt) + np.sin(2 * np.pi * 620 * tt)) * 0.25 * env, (0.3 + k * 0.5) * SR)
+    write_wav("hangup", normalize(phone_line(out), 0.6))
+
+
+def make_phone_voice():
+    """Santa on the telephone: a deep, tired voice nobody could quite make out, squeezed
+    into the phone's narrow band, with a little crackle on the line."""
+    d = 2.6
+    x = np.zeros(int(d * SR))
+    pos = 0.05
+    while pos < d - 0.3:
+        length = rng.uniform(0.12, 0.3)
+        tt = times(length)
+        phase = np.cumsum(rng.uniform(85, 110) * (1 - 0.12 * tt / length)) / SR
+        buzz = 2 * (phase % 1) - 1  # (the throat)
+        f1, f2 = rng.uniform(300, 750), rng.uniform(900, 2000)
+        syllable = band(buzz, lo=f1 * 0.7, hi=f1 * 1.4) + 0.5 * band(buzz, lo=f2 * 0.8, hi=f2 * 1.25)
+        syllable *= np.sin(np.pi * tt / length) ** 1.2
+        if rng.uniform() < 0.25:
+            syllable += band(noise(length), lo=2500, hi=3400) * 0.3 * np.exp(-tt / 0.04)
+        add(x, syllable * rng.uniform(0.6, 1.0), pos * SR)
+        pos += length + (rng.uniform(0.15, 0.35) if rng.uniform() < 0.25 else rng.uniform(0.01, 0.06))
+    x = phone_line(x) / (np.max(np.abs(x)) + 1e-9)
+    x += band(noise(d), lo=1000, hi=3200) * 0.03
+    crackle = (rng.uniform(0, 1, len(x)) > 0.9993) * rng.uniform(-1, 1, len(x))
+    x += band(crackle, lo=1500, hi=3400) * 0.5
+    t = times(d)
+    x *= np.minimum(1.0, t / 0.03) * np.minimum(1.0, (d - t) / 0.08)
+    write_wav("phone_voice", normalize(x, 0.6))
+
+
 if __name__ == "__main__":
     print("Making the sounds in", os.path.normpath(OUT))
     make_click()
@@ -726,3 +884,13 @@ if __name__ == "__main__":
     make_coin()
     make_jump()
     make_crash()
+    make_run_steps()
+    make_pant()
+    make_breath_close()
+    make_gasp()
+    make_thud()
+    make_heartbeat()
+    make_dial()
+    make_ring()
+    make_hangup()
+    make_phone_voice()

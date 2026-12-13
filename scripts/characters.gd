@@ -270,6 +270,73 @@ static func lead_investigator(parent: Node3D, pos: Vector3) -> Dictionary:
 	return p
 
 
+## Detective Hollis, sent by Santa the morning an elf collapsed (detective.gd): long dark
+## hair, loose, down to the middle of the back; a long, loose white tee (long sleeves, down
+## over the hips); light blue jeans, worn at the knees, rolled up at the ankles; dark
+## sneakers; a gold badge hanging on a cord. A flashlight in the right hand, a notebook in
+## the left. The detailed body (a real face, fingers). Its parts also give "lamp": a point
+## at the flashlight's glass, its -Z along the beam (detective.gd puts a light there).
+static func detective(parent: Node3D, pos: Vector3) -> Dictionary:
+	var tee := Props.mat(Color(0.95, 0.95, 0.94), 0.92)
+	var denim := Props.mat(Color(0.25, 0.39, 0.6), 0.95)
+	var hair_color := Color(0.09, 0.065, 0.05)
+	var hair := Props.mat(hair_color, 0.8)
+	var p := _human(parent, pos, {"skin": SKIN[1], "shirt": tee, "trousers": denim, "thick": 1.08,
+		"shoes": Props.mat(Color(0.16, 0.16, 0.18), 0.85), "hair": hair_color, "brows": 6.0,
+		"detailed": true, "eyes": Color(0.3, 0.33, 0.36)})
+	var upper: Node3D = p["upper"]
+	var head: Node3D = p["head"]
+	# The tee: long and loose, down over the hips; a crew neck, a hem, loose cuffs
+	var long := Props.cylinder(upper, 0.186, 0.216, 0.34, Vector3(0, -0.03, 0), tee, Vector3.ZERO, 18)
+	long.scale.z = 0.66
+	var hem := Props.mat(Color(0.86, 0.86, 0.85), 0.92)
+	var ring := Props.cylinder(upper, 0.222, 0.222, 0.022, Vector3(0, -0.189, 0), hem, Vector3.ZERO, 18)
+	ring.scale.z = 0.66
+	Props.no_shadow(Props.torus(upper, 0.05, 0.068, Vector3(0, 0.56, 0), tee))
+	for fold: Vector3 in [Vector3(0.07, 0.1, 0.158), Vector3(-0.05, 0.02, 0.165)]:  # (a few creases)
+		Props.no_shadow(Props.sphere(upper, 0.05, fold, hem, Vector3(1.6, 0.18, 0.2)))
+	for elbow: Node3D in [p["elbow_r"], p["elbow_l"]]:
+		Props.no_shadow(Props.torus(elbow, 0.036, 0.053, Vector3(0, -0.27, 0), tee))
+	# The badge, on a black cord around the neck: gold, on a leather backing
+	var cord := Props.mat(Color(0.05, 0.05, 0.05), 0.6)
+	for side in [-1, 1]:
+		var collar := Vector3(side * 0.06, 0.53, 0.122)
+		Props.no_shadow(Props.limb(upper, Vector3(side * 0.055, 0.6, 0.04), collar, 0.004, cord))
+		Props.no_shadow(Props.limb(upper, collar, Vector3(side * 0.02, 0.4, 0.124), 0.004, cord))
+	Props.no_shadow(Props.box(upper, Vector3(0.07, 0.095, 0.006), Vector3(0, 0.36, 0.122), Props.mat(Color(0.18, 0.1, 0.06), 0.7)))
+	Props.no_shadow(Props.box(upper, Vector3(0.05, 0.06, 0.006), Vector3(0, 0.365, 0.127), Props.mat(Props.GOLD, 0.3, 0.85)))
+	# The jeans: a lighter seam down the outside of each leg, worn knees, rolled cuffs, and
+	# the sneakers' white soles and laces
+	var seam := Props.mat(Color(0.45, 0.55, 0.72), 0.9)
+	var worn := Props.mat(Color(0.3, 0.44, 0.64), 0.95)
+	var white := Props.mat(Color(0.92, 0.92, 0.9), 0.7)
+	for i in 2:
+		var leg: Node3D = [p["leg_r"], p["leg_l"]][i]
+		var side := -1 if i == 0 else 1  # (the right leg is on the -X side)
+		Props.no_shadow(Props.limb(leg, Vector3(side * 0.08, -0.04, 0), Vector3(side * 0.066, -0.76, 0), 0.0045, seam))
+		Props.no_shadow(Props.sphere(leg, 0.05, Vector3(0, -0.45, 0.06), worn, Vector3(1.0, 2.2, 0.3)))
+		Props.cylinder(leg, 0.071, 0.071, 0.05, Vector3(0, -0.78, 0), worn, Vector3.ZERO, 12)
+		Props.box(leg, Vector3(0.118, 0.028, 0.285), Vector3(0, 0.014 - HIP, 0.04), white)
+		for k in 3:
+			Props.no_shadow(Props.box(leg, Vector3(0.06, 0.006, 0.01), Vector3(0, 0.083 - HIP, 0.075 + k * 0.03), white))
+	# The hair, straight: close on the skull, falling on each side of the face down to the
+	# jaw... and on down the back, in one fall (that part on the body, so that the head can
+	# turn a little without dragging it along)
+	Props.sphere(head, 0.116, Vector3(0, 0.03, -0.02), hair, Vector3(0.92, 0.95, 1.0))
+	Props.sphere(head, 0.1, Vector3(0, -0.05, -0.07), hair, Vector3(1.0, 1.3, 0.6))
+	for side in [-1, 1]:
+		Props.sphere(head, 0.05, Vector3(side * 0.092, -0.04, 0.0), hair, Vector3(0.45, 2.6, 1.1))
+	var fall := Props.cylinder(upper, 0.1, 0.09, 0.5, Vector3(0, 0.43, -0.135), hair, Vector3.ZERO, 14)
+	fall.scale.z = 0.25
+	Props.sphere(upper, 0.09, Vector3(0, 0.18, -0.135), hair, Vector3(1.0, 0.6, 0.25))
+	_hold(p, "flashlight")
+	_hold(p, "notebook")
+	var lamp := Props.group(p["elbow_r"], Vector3(0, HAND - 0.22, 0.02))
+	lamp.rotation_degrees.x = -90.0  # (its -Z down the forearm: along the beam)
+	p["lamp"] = lamp
+	return p
+
+
 ## A common investigator. look (see INVESTIGATORS):
 ##   "coat", "trousers": Color (a belted trench coat), or "suit": true (the forensic team's
 ##   white suit, hood, mask and blue gloves); "skin": an index in SKIN; "hair": Color;

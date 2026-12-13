@@ -46,6 +46,10 @@ var outside: Outside
 var gate: Gate
 var arrival: Arrival
 var pickup: Pickup  ## the reindeer's car, called at the end of the day
+var runner: Runner  ## the first evening, someone runs at the elf on the way to the car
+var victim: Victim  ## the second day: the elf by the fire (it collapses as the elf comes in)
+var detective: Detective  ## the second day, once Santa has sent them: by the body
+var collapse: Collapse  ## the second morning's cutscene, while it plays
 var env: Environment
 var sun: DirectionalLight3D
 var solve_camera: Camera3D
@@ -154,6 +158,8 @@ func _ready() -> void:
 	warehouse.benji.set_waiting(GameState.day == 1 and not GameState.met_benji
 		and not (GameState.arrived and GameState.gate_open))
 	gate.watch_target = player.camera  # the security camera follows the elf
+	if GameState.day == 2:
+		_build_day_two()
 
 	solve_camera = Camera3D.new()
 	solve_camera.fov = 50.0
@@ -365,10 +371,96 @@ func _on_pickup_parked() -> void:
 	_show_message("A honk outside: the reindeer is waiting in front of the gate.")
 
 
+## The first evening, once the reindeer is called: as the elf steps out of the warehouse,
+## someone comes running at them from the dark (runner.gd). Only once.
+func _should_hear_runner() -> bool:
+	return GameState.day == 1 and not GameState.heard_runner and runner == null and pickup != null \
+		and not player.is_inside() and not ModelRoom.contains(player.global_position)
+
+
+func _start_runner() -> void:
+	GameState.mark_heard_runner()
+	var r := Runner.new()
+	r.target = player
+	add_child(r)
+	r.finished.connect(_on_runner_finished.bind(r))
+	r.start(pickup.car.global_position)
+	runner = r
+
+
+## It reached the elf, breathed... and there was nobody.
+func _on_runner_finished(r: Runner) -> void:
+	r.queue_free()
+	if runner == r:
+		runner = null
+
+
+# --- The second morning: an elf collapses by the fire ------------------------------------
+
+## The second day, an elf warms its hands at the fire near the door. If the elf has already
+## seen it die (the day started again after the cutscene), it lies there, and the detective
+## Santa sent stands over it.
+func _build_day_two() -> void:
+	victim = Victim.new()
+	add_child(victim)
+	if GameState.saw_collapse:
+		victim.lie()
+		_add_detective()
+
+
+func _add_detective() -> void:
+	if detective:
+		return
+	detective = Detective.new()
+	detective.watch_target = player.camera
+	add_child(detective)
+
+
+## As the elf comes into the warehouse, the second morning (only once).
+func _should_collapse() -> bool:
+	return victim != null and collapse == null and not GameState.saw_collapse \
+		and player.is_inside() and player.global_position.distance_to(Victim.SPOT) < 8.0
+
+
+## The elf by the fire collapses; the elf calls Santa; one hour later, the detective is
+## there (collapse.gd). Saved at once: if the game is left now, the body is there next time.
+func _start_collapse() -> void:
+	GameState.mark_saw_collapse()
+	_set_mode(Mode.CUTSCENE, false)
+	player.velocity = Vector3.ZERO
+	if _message_tween:
+		_message_tween.kill()
+	message_label.modulate.a = 0.0
+	collapse = Collapse.new()
+	collapse.player = player
+	collapse.victim = victim
+	collapse.detective_arrives.connect(_add_detective)
+	collapse.finished.connect(_on_collapse_finished)
+	add_child(collapse)
+	collapse.start()
+
+
+func _on_collapse_finished() -> void:
+	collapse.queue_free()
+	collapse = null
+	_hint_time = 0.0
+	_set_mode(Mode.WALK, false)
+	Sound.play_music("music_box", -18.0, 4.0)
+	if detective:
+		_talk_to_detective()  # (their first words: who they are)
+
+
+func _talk_to_detective() -> void:
+	_show_message("The detective: \"%s\"" % detective.talk(), 8.0)
+
+
 ## E on the parked car: the elf gets in, the screen goes black... and the next day begins.
 func _go_home() -> void:
 	if pickup == null or not pickup.is_parked or mode != Mode.WALK:
 		return
+	if runner:
+		runner.stop()  # (it had not reached the elf yet)
+		runner = null
 	_set_mode(Mode.CUTSCENE, false)
 	Sound.play("door", -2.0)
 	var t := create_tween()
@@ -480,7 +572,8 @@ func _update_atmosphere(delta: float) -> void:
 		wind.volume_db = lerpf(wind.volume_db, -60.0 if in_room else -30.0, fade)
 		hum.volume_db = lerpf(hum.volume_db, -60.0, fade)
 		return
-	var inside_now := player.is_inside() and mode != Mode.CUTSCENE
+	# (in the car, the light and the fog are the outside's; the cutscene in the warehouse keeps its own)
+	var inside_now := player.is_inside() and (mode != Mode.CUTSCENE or collapse != null)
 	_inside = move_toward(_inside, 1.0 if inside_now else 0.0, delta * 1.2)
 	_update_sun_shadows()
 	var t := smoothstep(0.0, 1.0, _inside)
@@ -493,7 +586,7 @@ func _update_atmosphere(delta: float) -> void:
 	var k := clampf(delta * 2.0, 0.0, 1.0)
 	wind.volume_db = lerpf(wind.volume_db, wind_target, k)
 	hum.volume_db = lerpf(hum.volume_db, lerpf(-40.0, -18.0 + GameState.dread() * 3.0, t), k)
-	if inside_now and station == Station.EMPTY and not _told_to_order:
+	if inside_now and mode == Mode.WALK and station == Station.EMPTY and not _told_to_order:
 		_told_to_order = true
 		_show_message("Order a cube at the terminal.")
 
@@ -750,6 +843,10 @@ func _find_interaction() -> Dictionary:
 		return {"text": "talk to the elf", "do": _talk_to.bind(elf)}
 	if warehouse.benji.is_aimed_at(player):
 		return {"text": "talk to Benji", "do": _talk_to_benji}
+	if detective and detective.is_aimed_at(player):
+		return {"text": "talk to the detective", "do": _talk_to_detective}
+	if victim and victim.is_lying() and _aims_at(victim.body_point(), 0.45):
+		return {"text": "He isn't breathing. His eyes are still open."}
 	if station == Station.EMPTY and _aims_at(Warehouse.STATION_TOP + Vector3(0, 0.3, 0), 0.6):
 		return {"text": "Empty station: order a cube at the terminal"}
 	if pickup and pickup.is_aimed_at(player):
@@ -831,6 +928,11 @@ func _process(delta: float) -> void:
 	if mode == Mode.WALK:
 		if warehouse.benji.should_scare(player.global_position):
 			_benji_scare()
+			return
+		if _should_hear_runner():
+			_start_runner()
+		if _should_collapse():
+			_start_collapse()
 			return
 		_update_walk_hud(delta)
 	# The cube floats gently above the station.
@@ -918,6 +1020,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if not paused and _wake_tween and event.is_action_pressed("ui_accept"):
 		_wake_tween.custom_step(60.0)  # Enter: up at once
+		return
+	if not paused and collapse and event.is_action_pressed("ui_accept"):
+		collapse.skip()  # Enter: straight to the detective
 		return
 	if paused or mode == Mode.CUTSCENE:
 		return  # (in the car, Enter and the mouse are handled by arrival.gd)
@@ -1467,6 +1572,10 @@ func _set_paused(value: bool) -> void:
 		arrival.set_paused(value)
 	if is_instance_valid(pickup):
 		pickup.set_paused(value)
+	if is_instance_valid(runner):
+		runner.set_paused(value)
+	if is_instance_valid(collapse):
+		collapse.set_paused(value)
 	for tween: Tween in [_wake_tween, _home_tween, _scare_tween]:
 		if tween and tween.is_valid():
 			if value:

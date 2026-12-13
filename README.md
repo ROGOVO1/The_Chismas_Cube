@@ -40,6 +40,30 @@ solved cubes that day (50 on day 1, 100 on day 2, then 150 every day after that)
 The day and its earnings are saved: quitting in the middle of a day brings you back to the
 warehouse, with what you had earned.
 
+### Day 1: someone in the dark
+
+The first evening, once the reindeer is called, step out of the warehouse to go to its car:
+somewhere behind you and to your left, in the dark, **someone starts running at you**. You
+never see them, you only hear them: heavy steps in the snow, faster and faster, panting
+louder and louder... then they are right behind you, a breath on your neck, and nothing more.
+It happens once (it is saved). (`scripts/runner.gd`: only sounds, no model.)
+
+### Day 2: the elf by the fire
+
+The second morning, an elf warms its hands at the fire in the drum, near the door. As you
+come in, a cutscene plays (`scripts/collapse.gd`; **Enter** skips it): the elf turns and
+stares at you, clutches its chest, staggers toward the door and **collapses**. Your heart
+pounds, the view narrows. You take out your phone and **call Santa**. It rings twice. You
+tell him what happened. A long silence, then: *"No... it can't be right...?"* Another
+silence. *"...All right. I'm sending somebody."* Click. Black: **ONE HOUR LATER...**
+
+**Detective Hollis** is there, standing over the body with a flashlight and a notebook:
+long dark hair, a long white t-shirt, jeans, a badge on a cord (`scripts/detective.gd`,
+modeled in `Characters.detective()`). They look up at you when you come near; aim at them
+and press **E** to talk. The body stays on the floor for the rest of the day, and the other
+elves keep away from the fire. The cutscene plays once (it is saved: come back to the game
+and the detective is already there).
+
 ## Arriving at the warehouse
 
 Every day, you **wake up in your bed**, in your little wooden house ("DAY 2" on the black
@@ -190,7 +214,7 @@ bodies are only animated while they are on screen (every other frame when far aw
 | Run | Shift |
 | Jump | Space |
 | Zoom in a little (hold) | C |
-| Use what you aim at (terminal, cube, mat, code keypad), talk to an elf or to Benji | E |
+| Use what you aim at (terminal, cube, mat, code keypad), talk to an elf, to Benji or to the detective | E |
 | Get out of the car (on arrival) | E |
 | Get in the reindeer's car and go home (quota met, reindeer called) | E |
 | Pause (resume, settings, menu) | Esc |
@@ -277,9 +301,12 @@ the terminal's beeps and printer, a cube crashing into the scrap bin, a buzzing 
 cube's clicks, a victory chime, sleigh bells, the cutscene's typewriter and rumbles, the
 car's engine, its door, the creaking gate, the keypad's beeps, the sliding mat, the
 reindeer's departure (honk, boing, zoom and a little twinkling star), Benji's jumpscare
-(a revolver's click, then clashing strings, a screech and a thump), and the break corner's
+(a revolver's click, then clashing strings, a screech and a thump), the break corner's
 90s dance loop (kick, claps, hats, a bouncy bass and synth stabs) with the arcade game's
-coin, jump and crash bleeps.
+coin, jump and crash bleeps, the runner of the first evening (running steps in the snow,
+panting, a close breath), and the second morning's cutscene (a gasp, a body hitting the
+floor, a heartbeat, a phone dialing S-A-N-T-A, ringing, a muffled voice on the line, and
+the busy tone after the call).
 
 The sounds that last (hum, drones) stay easy on the ears, even with headphones: no strong
 pure bass tone throbbing with a close neighbour (it presses on the ears), no high steady
@@ -331,7 +358,9 @@ names on the right one, some crossed out in red, the last one is yours; the list
 to the floor beside a tipped pot of red ink), a **chimney sweep** (sooty black coat, battered
 top hat, his long brush over his shoulder), a **courier** (orange high-visibility jacket, cap,
 a parcel from the North Pole), a **reporter** (yellow puffy parka, teal beanie and scarf, a
-"24" microphone), the **lead investigator** (white t-shirt, long white hair) and five common
+"24" microphone), the **lead investigator** (white t-shirt, long white hair), **Detective
+Hollis** (long dark hair, a long white t-shirt, jeans, a flashlight and a notebook; in the
+game on day 2) and five common
 investigators (trench coats, a forensic suit, a flashlight, a camera, a clipboard, a coffee...).
 The last row holds **Benji Pell** twice: calm, as he waits at the door, and armed, as he
 jumps out the first day. In front of each plinth: its name and the function
@@ -375,6 +404,10 @@ scripts/optimize.gd     Merges still pieces into big meshes, hides far details, 
 scripts/model_room.gd   The model room (Shift + `): every character on its plinth
 scripts/characters.gd   The story's people (Santa, Mrs. Claus, Krampus, the guard, the investigators...), the Naughty List
 scripts/benji.gd        Benji Pell at the door: his two models (calm, armed), the first day's jumpscare, his lines
+scripts/runner.gd       Day 1, on the way to the car: someone runs at the elf in the dark (sounds only)
+scripts/victim.gd       Day 2: the elf by the fire, and its collapse (posed by the cutscene's clock)
+scripts/collapse.gd     Day 2's cutscene: the collapse, the shock, the phone call to Santa, one hour later
+scripts/detective.gd    Day 2: Detective Hollis, over the body (flashlight, lines)
 scripts/cube_coach.gd   Benji's radio: reads a cube, finds the step it is at, says how to do it (real moves)
 scripts/house.gd        The elf's house, where every day begins (waking up in bed)
 scripts/settings.gd     The player's settings (autoload)

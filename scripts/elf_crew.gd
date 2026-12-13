@@ -183,10 +183,12 @@ func _make_spots() -> void:
 	# ...and putting it away on the rack by the right wall
 	for z: float in Warehouse.SHELF_BAYS:
 		_add_spot(Vector3(Warehouse.SHELF_X - 1.2, 0, z), Vector3(Warehouse.SHELF_X, 0, z), Task.DROP)
-	# Around the fire in the drum, on the cube side
-	var fire := Warehouse.BURN_BARREL
-	_add_spot(Vector3(fire.x + 0.95, 0, fire.z - 0.45), fire, Task.WARM)
-	_add_spot(Vector3(fire.x + 0.2, 0, fire.z - 1.05), fire, Task.WARM)
+	# Around the fire in the drum, on the cube side (not on the second day: an elf died
+	# there, and the detective works by the body; victim.gd, detective.gd)
+	if GameState.day != 2:
+		var fire := Warehouse.BURN_BARREL
+		_add_spot(Vector3(fire.x + 0.95, 0, fire.z - 0.45), fire, Task.WARM)
+		_add_spot(Vector3(fire.x + 0.2, 0, fire.z - 1.05), fire, Task.WARM)
 
 
 ## A place, reached from the nearest crossing (the layout keeps that line clear).

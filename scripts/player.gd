@@ -13,6 +13,8 @@ const ZOOM_TIME := 0.15  ## s to zoom in (or back out)
 
 ## When false, the player cannot move (pause menu, solving the cube...).
 var controls_enabled := true
+## The field of view is multiplied by this (a cutscene narrows it: collapse.gd).
+var fov_scale := 1.0
 var head: Node3D
 var camera: Camera3D
 
@@ -64,7 +66,25 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	var zooming := controls_enabled and Input.is_action_pressed("zoom")
 	_zoom = move_toward(_zoom, 1.0 if zooming else 0.0, delta / ZOOM_TIME)
-	camera.fov = Settings.fov * lerpf(1.0, ZOOM, smoothstep(0.0, 1.0, _zoom))
+	camera.fov = Settings.fov * lerpf(1.0, ZOOM, smoothstep(0.0, 1.0, _zoom)) * fov_scale
+
+
+## Turns the elf's body (yaw) and head (pitch), in radians: a cutscene looks around with
+## it, and the mouse goes on from there afterwards.
+func set_view(yaw: float, pitch: float) -> void:
+	rotation.y = yaw
+	_pitch = clampf(pitch, deg_to_rad(-85), deg_to_rad(85))
+	head.rotation.x = _pitch
+
+
+## The yaw and the pitch that look from the elf's eyes at a point.
+func view_toward(point: Vector3) -> Vector2:
+	var d := point - head.global_position
+	return Vector2(atan2(-d.x, -d.z), atan2(d.y, Vector2(d.x, d.z).length()))
+
+
+func get_pitch() -> float:
+	return _pitch
 
 
 func _physics_process(delta: float) -> void:

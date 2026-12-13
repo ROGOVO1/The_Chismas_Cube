@@ -15,6 +15,7 @@
 - Don't run Godot or pip install (both were refused). Review the code by hand and tell the user it is untested.
 - Commit with `git -c user.name="Claude" -c user.email="noreply@anthropic.com" commit`, with the co-author and session lines at the end of the message.
 - Push with retries: `for i in 1 2 3 4; do git push origin main && break; sleep $((2**i)); done`.
+- Detective Hollis must stay an original character (no traits borrowed from a famous detective: no crouching, no thumb to the mouth, no eye bags, not barefoot). Don't call the break corner "autistic".
 - Don't recreate copyrighted characters or works. Earlier requests were replaced by original characters (Death Note became the original "Naughty List" and original characters). A later Death-Note-inspired scene in the warehouse ("the last night" and its "Christmas Note") was removed at the user's request: don't bring it back.
 - Keep the README up to date with every feature.
 
@@ -55,6 +56,7 @@
    - the dark warehouse (flickering lamps, fans, racks, forklift, lockers, "SANTA IS WATCHING");
    - **the break corner** (`party_corner.gd`), behind the order terminal: a 90s party (mirror ball, colored lights, neon sign, beanbags, pizza, boombox playing the "party" loop) and an arcade cabinet (side panels drawing its outline; the control panel and the slanted screen are built in tilted groups inside it, so nothing pokes out). E on its screen opens **ELF EXPRESS '96** (`arcade_ui.gd`, `Mode.ARCADE` in main.gd): an original endless runner (3 tracks; toy trains to dodge, presents to jump, candy-cane gates to slide under). The longer the run, the more coins (longer lines, more often, coin rushes every 30 s). Fair rows: the free track moves at most one track per row, no train on the track free just before, no obstacle on a line of coins. The game fills the whole screen (sizes follow the screen's height; snowy pines line the tracks on wide screens). A "GAIN EASY COIN HERE" sign with a spinning gold coin stands right of the cabinet, its arrow pointing at it. At the crash, 10 coins = 1 gold, counted for the quota (`GameState.earn_from_arcade()`); the best distance is saved (`arcade_best`). Made for players who can't solve a cube;
    - **Benji Pell** (`benji.gd`), just inside the door: the first day's jumpscare, and the cube coach (see below);
+   - **the day events** (see "Day events" below): the runner of day 1 (sounds only), the collapse of day 2 and Detective Hollis;
    - the snowy outside (forest, snowmen with carrot noses that fall off, a frozen pond, footprints leading to an abandoned elf hat);
    - the road;
    - the yard (fence, gate, a security camera that follows you, the guard's hut).
@@ -85,6 +87,7 @@
   - **The Naughty List**, Santa's cursed book on a lectern. Its rules: a name written is never forgiven, each name costs one solved cube, an unpaid debt is paid with the writer's own name. Its last name is "the new cube elf".
   - a chimney sweep, a courier, a reporter;
   - the lead investigator (white t-shirt, long white hair);
+  - (in the game on day 2) **Detective Hollis**, `Characters.detective()`: long dark hair, a long white tee, jeans, a badge on a cord, a flashlight (`parts["lamp"]`: its −Z is the beam) and a notebook;
   - 5 common investigators (`Characters.INVESTIGATORS`).
 - **Character helpers** in characters.gd:
   - `_human(look)` (a body; `"detailed": true` gives a real face and fingers);
@@ -100,6 +103,14 @@
 - The method: first layer on the bottom (D), last layer on top (U), because the solve camera cannot look from below. 2x2: 3 steps; 3x3: 7; 4x4/5x5: centers, edges (built at the FRONT-LEFT: the pairing sequences flip the front-right edge's middle piece on a 5x5), then the 3x3's steps, with the parities detected.
 - During the twist (R' D' R D), the bottom is mixed up on purpose: `_coach_advice()` keeps the twist step while `CubeCoach.twist_moves_only()` (only U, D and one side turned since the step was reached, from `cube.history`).
 - **`tools/check_coach.py`** (plain Python, runs here): a cube simulator, a port of the coach's checks, and a player that follows the written instructions to the letter on random cubes. Any change to cube_coach.gd's checks or texts must be mirrored there and re-run.
+
+## Day events (`runner.gd`, `victim.gd`, `collapse.gd`, `detective.gd`)
+- Asked for: on day 1, the sound of someone sprinting at the elf on the way to the reindeer's car (only a sound, no model); on day 2, a cutscene as the elf reaches the warehouse: an elf has a heart attack, the elf is shocked, calls Santa, who says "No... it can't be right...?" then "...All right. I'm sending somebody."; then a detective (long hair, a long white tee-shirt, jeans).
+- **Runner** (day 1): main.gd's `_should_hear_runner()` (day 1, `GameState.heard_runner` false, the reindeer called, the elf outside) starts a `Runner`: two alternating 3D step players and a panting loop, from 26 m behind-left, 6 → 9.5 m/s; at 0.9 m it breathes behind the elf's head (`breath_close`), then frees itself. `_go_home()` stops it. Saved once (`mark_heard_runner()`).
+- **Victim** (day 2, built by main.gd's `_build_day_two()`): an elf at the fire drum (`Victim.SPOT`). `pose(t)` gives its pose t seconds into the cutscene (stare, clutch, stagger, fall on its side toward the door, twitches, still at `STILL`); `lie()` puts it down at once. Its collision switches from standing to lying.
+- **Collapse** (cutscene, `Mode.CUTSCENE`): starts when the elf is inside within 8 m of the victim, once (`GameState.saw_collapse`, saved at the start: a reload shows the aftermath). Everything comes from its clock `_t`: the victim's pose, the camera (`player.set_view()` / `view_toward()`), `player.fov_scale` (the view narrows in the shock), letterbox bars, subtitles, the phone viewmodel under `player.camera` (SANTA, "calling...", the call's time, "call ended"), the fade and "ONE HOUR LATER...". Sounds are timed events (gasp, thud, heartbeat, dial, two rings, phone_voice twice, hangup). At `LATER` (in the black) the elf is moved to `LATER_SPOT` and `detective_arrives` makes main.gd add the detective. Enter = `skip()`. Esc pauses (`set_paused`).
+- **Detective** (day 2, after the cutscene): stands behind the body (`Detective.SPOT`), the flashlight's beam on it, the head turning toward the elf within 6 m. E: "talk to the detective" (`LINES`, one after the other). Aiming at the body: "He isn't breathing. His eyes are still open." The crew has no fire spots on day 2 (`elf_crew.gd`).
+- The new sounds are at the end of `generate_sounds.py` (`run_snow_1..3`, `pant`, `breath_close`, `gasp`, `thud`, `heartbeat`, `dial`, `ring`, `hangup`, `phone_voice`). Running the script also regenerates `crash.wav` and `party.wav` slightly differently: restore those with `git checkout` if they were not meant to change.
 
 ## Main files
 | File | What it does |
@@ -118,6 +129,8 @@
 | `scripts/props.gd` | 3D model primitives and props |
 | `scripts/characters.gd` | story characters |
 | `scripts/benji.gd` | Benji Pell at the door: two models, the day-1 jumpscare, his lines |
+| `scripts/runner.gd` | day 1: the unseen runner on the way to the car (sounds only) |
+| `scripts/victim.gd`, `scripts/collapse.gd`, `scripts/detective.gd` | day 2: the elf who collapses, the cutscene and phone call, Detective Hollis |
 | `scripts/party_corner.gd`, `scripts/arcade_ui.gd` | the 90s break corner behind the terminal, and its arcade runner |
 | `scripts/cube_coach.gd` | Benji's radio: which step a cube is at and how to do it |
 | `tools/check_coach.py` | checks the coach on a simulated cube (Python) |
@@ -134,4 +147,5 @@
 - Put the Naughty List in the game, for example on the table in the elf's house.
 - Bring the new characters (Santa, Mrs. Claus, Krampus, the investigators...) into the story and the levels.
 - Benji: more lines as the days go on (and as Santa's letters get strange); maybe he reacts when a cube is sent.
-- Test everything in Godot: the latest features (the day loop, the pickup car, zoom, all the new models, the elves' cartoon walk, Benji's jumpscare and radio) have never been run in the engine.
+- Who was the runner of day 1? Why did the elf die? The detective's investigation (more lines, clues, interviews) could carry the story through day 3 and after.
+- Test everything in Godot: the latest features (the day loop, the pickup car, zoom, all the new models, the elves' cartoon walk, Benji's jumpscare and radio, the runner, the collapse cutscene, the detective) have never been run in the engine.

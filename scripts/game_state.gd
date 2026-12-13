@@ -53,6 +53,12 @@ var easy := false
 var met_benji := false
 ## The arcade game of the break corner (arcade_ui.gd): its best distance, in m.
 var arcade_best := 0
+## The first evening, on the way to the reindeer's car, someone came running at the elf
+## out of the dark... and there was nobody (runner.gd). Only once.
+var heard_runner := false
+## The second morning, an elf collapsed by the fire, and Santa sent a detective
+## (collapse.gd). Only once.
+var saw_collapse := false
 
 
 func _ready() -> void:
@@ -151,6 +157,16 @@ func mark_met_benji() -> void:
 	save_game()
 
 
+func mark_heard_runner() -> void:
+	heard_runner = true
+	save_game()
+
+
+func mark_saw_collapse() -> void:
+	saw_collapse = true
+	save_game()
+
+
 func mark_gate_open() -> void:
 	arrived = true
 	gate_open = true
@@ -174,6 +190,8 @@ func save_game() -> void:
 	cfg.set_value("game", "day_earned", day_earned)
 	cfg.set_value("game", "met_benji", met_benji)
 	cfg.set_value("game", "arcade_best", arcade_best)
+	cfg.set_value("game", "heard_runner", heard_runner)
+	cfg.set_value("game", "saw_collapse", saw_collapse)
 	cfg.save(SAVE_PATH)
 
 
@@ -198,6 +216,8 @@ func load_game() -> void:
 	easy = cfg.get_value("game", "easy", false) == true
 	met_benji = cfg.get_value("game", "met_benji", false) == true
 	arcade_best = _read_int(cfg, "arcade_best")
+	heard_runner = cfg.get_value("game", "heard_runner", false) == true
+	saw_collapse = cfg.get_value("game", "saw_collapse", false) == true
 
 
 func _read_int(cfg: ConfigFile, key: String) -> int:
@@ -215,6 +235,8 @@ func reset_save() -> void:
 	day_earned = 0
 	met_benji = false
 	arcade_best = 0
+	heard_runner = false
+	saw_collapse = false
 	save_game()
 	money_changed.emit(money)
 	day_changed.emit()
