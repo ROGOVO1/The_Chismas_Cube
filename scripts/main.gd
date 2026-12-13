@@ -34,6 +34,18 @@ const USE_DISTANCE := 2.8
 const WITNESS_DELAY := 12.0
 const WITNESS_LINE := "I saw what happened... Please, tell me I'm going to be all right."
 const WITNESS_ANSWERS := ["What are you talking about, twin?", "Yes. You'll be all right."]
+## The end of the second day: Hollis comes to the elf
+const SUMMONS_LINES := ["Hey. I need you tonight.", "Come behind the warehouse. I need to talk to you."]
+## The night before day 3, behind the warehouse (the runner's line only if it was heard)
+const NIGHT_LINES := [
+	"You came. Good. Keep your voice down: sound carries out here.",
+	"That elf didn't die of a heart attack. No elf ever has. I checked.",
+	"And the others never stopped working. Not one of them looked up. As if they'd seen it before.",
+	"I'm staying out here tonight. I want to see who comes out after dark.",
+	"Go home. Come to work tomorrow like nothing happened. And don't tell Santa we talked.",
+]
+const NIGHT_RUNNER_LINE := "Your first night here, someone ran at you in the snow, didn't they? I found the tracks. They start in the middle of nowhere... and stop right where you stood."
+const MEET_DISTANCE := 3.2  ## m: this close to Hollis, at night, they talk
 const HOVER := 0.5                ## The cube floats this high above the station...
 const HELD_LIFT := 0.5            ## ...and rises this much higher while the elf solves it
 const CUBE_LIGHT := 1.3           ## The lamp that lights the cube while it is solved
@@ -63,6 +75,14 @@ var _talk_from := Transform3D()  ## the solve camera, as the conversation starte
 var _talk_fov := 50.0
 var _talk_blend := 1.0  ## 0 -> 1: the solve camera glides to the elf's eyes
 var _talk_tween: Tween
+var _talk_point := Callable()  ## who the elf talks to: the point their eyes turn to
+var _summons := false  ## Hollis is coming to the elf (the end of the second day)
+var _summons_tween: Tween
+var _night_talk := false  ## the night's conversation has started
+# Outside: the winter day's light and haze... or the night's (_make_night())
+var _outside_ambient := 0.75
+var _outside_fog := OUTSIDE_FOG
+var _outside_density := 0.012
 var env: Environment
 var sun: DirectionalLight3D
 var solve_camera: Camera3D
@@ -147,6 +167,8 @@ func _ready() -> void:
 	randomize()
 	Player.ensure_input_actions()
 	_build_environment()
+	if GameState.night:
+		_make_night()
 
 	warehouse = Warehouse.new()
 	add_child(warehouse)
@@ -173,6 +195,8 @@ func _ready() -> void:
 	gate.watch_target = player.camera  # the security camera follows the elf
 	if GameState.day == 2:
 		_build_day_two()
+	if GameState.night:
+		_add_night_detective()
 
 	solve_camera = Camera3D.new()
 	solve_camera.fov = 50.0
@@ -203,12 +227,17 @@ func _ready() -> void:
 	_apply_settings()
 	_refresh_ui()
 
-	# Ambient sounds: soft music, the wind outside, the hum of the warehouse inside
-	Sound.play_music("music_box", -16.0, 3.0)
+	# Ambient sounds: soft music (not at night), the wind outside, the hum of the warehouse inside
+	if GameState.night:
+		Sound.stop_music(1.0)
+	else:
+		Sound.play_music("music_box", -16.0, 3.0)
 	wind = Sound.make_loop_player("wind", self, -30.0)
 	hum = Sound.make_loop_player("hum", self, -40.0)
 
-	if not GameState.arrived:
+	if GameState.night:
+		_start_night()  # the night before day 3: back to the warehouse, to meet Hollis
+	elif not GameState.arrived:
 		_wake_up()  # a new day: waking up at home, then the car
 	else:
 		_set_mode(Mode.WALK, false)
@@ -495,6 +524,7 @@ func _start_witness_talk() -> void:
 	player.velocity = Vector3.ZERO
 	witness.come_close = false
 	witness.talk()
+	_talk_point = witness.face_point
 	_talk_view = Vector2(player.rotation.y, player.get_pitch())
 	if solve_camera.current:
 		_talk_from = solve_camera.global_transform
@@ -511,10 +541,11 @@ func _start_witness_talk() -> void:
 	_talk_tween.tween_callback(dialogue.ask.bind("The elf", WITNESS_LINE, WITNESS_ANSWERS))
 
 
-## The elf's eyes turn to the frightened elf's face (the solve camera glides there first).
+## The elf's eyes turn to whoever talks to them (_talk_point: the frightened elf, Hollis);
+## from the cube, the solve camera glides there first.
 func _update_talk_camera(delta: float) -> void:
-	if is_instance_valid(witness):
-		var want := player.view_toward(witness.face_point())
+	if _talk_point.is_valid():
+		var want: Vector2 = player.view_toward(_talk_point.call())
 		var k := 1.0 - exp(-5.0 * delta)
 		_talk_view = Vector2(lerp_angle(_talk_view.x, want.x, k), lerpf(_talk_view.y, want.y, k))
 		player.set_view(_talk_view.x, _talk_view.y)
@@ -559,6 +590,197 @@ func _end_witness_talk() -> void:
 		_set_mode(Mode.SOLVE, false)
 	else:
 		_set_mode(Mode.WALK, false)
+
+
+# --- The end of the second day: Hollis needs the elf tonight -----------------------------
+
+## Once the reindeer is called, the second day, Hollis leaves the body and walks over to
+## the elf (only once: GameState.hollis_asked).
+func _should_summon() -> bool:
+	return mode == Mode.WALK and GameState.day == 2 and not GameState.hollis_asked and pickup != null \
+		and detective != null and player.is_inside() and not detective.is_walking()
+
+
+func _start_summons() -> void:
+	GameState.mark_hollis_asked()
+	_summons = true
+	_set_mode(Mode.CUTSCENE, false)
+	player.velocity = Vector3.ZERO
+	if _message_tween:
+		_message_tween.kill()
+	message_label.modulate.a = 0.0
+	_talk_view = Vector2(player.rotation.y, player.get_pitch())
+	_talk_point = detective.head_point
+	_talk_blend = 1.0
+	# Round the body, to the open floor, then straight to the elf (they stop 1.3 m away)
+	var feet := player.global_position
+	var last: Vector3 = Detective.OUT_PATH[Detective.OUT_PATH.size() - 1]
+	var away := Vector3(last.x - feet.x, 0, last.z - feet.z)
+	if away.length() < 0.1:
+		away = Vector3.BACK
+	var stop := feet + away.normalized() * 1.3
+	var path: Array[Vector3] = []
+	for p: Vector3 in Detective.OUT_PATH:
+		path.append(p)
+	path.append(Vector3(stop.x, 0, stop.z))
+	detective.walk(path, feet)
+	detective.arrived.connect(_on_summons_arrived, CONNECT_ONE_SHOT)
+
+
+func _on_summons_arrived() -> void:
+	if not _summons:
+		return
+	var t := create_tween()
+	_summons_tween = t
+	t.tween_callback(dialogue.say.bind("Detective Hollis", SUMMONS_LINES[0]))
+	t.tween_interval(3.0)
+	t.tween_callback(dialogue.say.bind("Detective Hollis", SUMMONS_LINES[1]))
+	t.tween_interval(4.4)
+	t.tween_callback(_end_summons)
+
+
+## They walk back to the body; the elf can go home.
+func _end_summons() -> void:
+	_summons_tween = null
+	_summons = false
+	dialogue.close()
+	detective.go_home()
+	_set_mode(Mode.WALK, false)
+	_show_message("Tonight. Behind the warehouse...", 5.0)
+
+
+## Enter: what they said, written; they are back at the body (or walking back to it).
+func _skip_summons() -> void:
+	var came := _summons_tween != null
+	if _summons_tween:
+		_summons_tween.kill()
+		_summons_tween = null
+	if detective.arrived.is_connected(_on_summons_arrived):
+		detective.arrived.disconnect(_on_summons_arrived)
+	_summons = false
+	dialogue.close()
+	if came:
+		detective.go_home()
+	else:
+		detective.put_home()
+	_set_mode(Mode.WALK, false)
+	_show_message("Hollis: \"%s %s\"" % [SUMMONS_LINES[0], SUMMONS_LINES[1]], 8.0)
+
+
+# --- The night before day 3 -------------------------------------------------------------
+
+## The night: a dark sky, a cold moon, dark blue haze outside.
+func _make_night() -> void:
+	var sky_mat := env.sky.sky_material as ProceduralSkyMaterial
+	sky_mat.sky_top_color = Color(0.01, 0.012, 0.03)
+	sky_mat.sky_horizon_color = Color(0.05, 0.06, 0.1)
+	sky_mat.ground_horizon_color = Color(0.05, 0.06, 0.09)
+	sky_mat.ground_bottom_color = Color(0.02, 0.02, 0.03)
+	sky_mat.sun_angle_max = 4.0  # (the moon: a small disk, no wide glow)
+	sun.light_color = Color(0.6, 0.7, 1.0)
+	sun.light_energy = 0.25
+	sun.rotation_degrees = Vector3(-38, 150, 0)
+	_outside_ambient = 0.3
+	_outside_fog = Color(0.03, 0.04, 0.07)
+	_outside_density = 0.025
+	env.ambient_light_energy = _outside_ambient
+	env.fog_light_color = _outside_fog
+	env.fog_density = _outside_density
+
+
+## Hollis, behind the warehouse, in the dark.
+func _add_night_detective() -> void:
+	detective = Detective.new()
+	detective.night = true
+	detective.watch_target = player.camera
+	add_child(detective)
+
+
+## "THE NIGHT BEFORE DAY 3" on the black, then the elf is in front of the gate, in the
+## dark. Enter skips the title.
+func _start_night() -> void:
+	player.position = Gate.ARRIVAL_SPOT
+	player.rotation.y = 0.0  # (facing the gate)
+	if not gate.is_open:
+		gate.open(true)  # (it was opened on the first day: the way in, behind it)
+	player.camera.current = true
+	_inside = 0.0
+	_set_mode(Mode.CUTSCENE, false)
+	_fade.color.a = 1.0
+	_day_title.text = "THE NIGHT BEFORE DAY 3\n\nYou couldn't sleep.\nYou walked back through the forest, to the warehouse..."
+	_day_title.modulate.a = 0.0
+	var t := create_tween()
+	_wake_tween = t
+	t.tween_property(_day_title, "modulate:a", 1.0, 0.8)
+	t.tween_interval(3.4)
+	t.tween_property(_day_title, "modulate:a", 0.0, 0.6)
+	t.tween_property(_fade, "color:a", 0.0, 1.6)
+	t.tween_callback(_on_night_started)
+
+
+func _on_night_started() -> void:
+	_wake_tween = null
+	_fade.color.a = 0.0
+	_day_title.modulate.a = 0.0
+	_hint_time = 14.0
+	_set_mode(Mode.WALK, false)
+	_show_message("Hollis is waiting behind the warehouse.", 6.0)
+
+
+## Close enough to Hollis, at night: they talk.
+func _should_meet_hollis() -> bool:
+	if mode != Mode.WALK or not GameState.night or detective == null or _night_talk:
+		return false
+	var to := detective.feet() - player.global_position
+	return Vector2(to.x, to.z).length() < MEET_DISTANCE
+
+
+## Hollis tells the elf what they found (one line after the other), then the elf goes home.
+func _start_night_talk() -> void:
+	if _night_talk:
+		return
+	_night_talk = true
+	_talk_return = Mode.WALK
+	_set_mode(Mode.TALK, false)
+	player.velocity = Vector3.ZERO
+	_talk_view = Vector2(player.rotation.y, player.get_pitch())
+	_talk_point = detective.head_point
+	_talk_blend = 1.0
+	detective.face(player.global_position)
+	if _message_tween:
+		_message_tween.kill()
+	message_label.modulate.a = 0.0
+	var lines: Array = NIGHT_LINES.duplicate()
+	if GameState.heard_runner:
+		lines.insert(3, NIGHT_RUNNER_LINE)
+	var t := create_tween()
+	_talk_tween = t
+	t.tween_interval(0.8)
+	for line: String in lines:
+		t.tween_callback(dialogue.say.bind("Detective Hollis", line))
+		t.tween_interval(2.2 + line.length() / 15.0)  # (the time to read it)
+	t.tween_callback(_end_night)
+
+
+## Black: the elf walks home... and the next time, it is day 3's morning.
+func _end_night() -> void:
+	_talk_tween = null
+	dialogue.close()
+	_set_mode(Mode.CUTSCENE, false)
+	var t := create_tween()
+	_home_tween = t
+	t.tween_property(_fade, "color:a", 1.0, 1.2)
+	t.tween_callback(_night_over)
+	t.tween_property(_day_title, "modulate:a", 1.0, 0.6)
+	t.tween_interval(3.5)
+	t.tween_property(_day_title, "modulate:a", 0.0, 0.6)
+	t.tween_interval(0.4)
+	t.tween_callback(get_tree().reload_current_scene)
+
+
+func _night_over() -> void:
+	_day_title.text = "You walk home through the dark forest.\n\nYou don't sleep much."
+	GameState.end_night()  # (saved: tomorrow morning, day 3)
 
 
 ## E on the parked car: the elf gets in, the screen goes black... and the next day begins.
@@ -684,16 +906,16 @@ func _update_atmosphere(delta: float) -> void:
 	_inside = move_toward(_inside, 1.0 if inside_now else 0.0, delta * 1.2)
 	_update_sun_shadows()
 	var t := smoothstep(0.0, 1.0, _inside)
-	env.fog_light_color = OUTSIDE_FOG.lerp(INSIDE_FOG, t)
-	env.fog_density = lerpf(0.012, 0.03, t)
-	env.ambient_light_energy = lerpf(0.75, 0.2, t)
+	env.fog_light_color = _outside_fog.lerp(INSIDE_FOG, t)
+	env.fog_density = lerpf(_outside_density, 0.03, t)
+	env.ambient_light_energy = lerpf(_outside_ambient, 0.2, t)
 	# The wind is loud outside, muffled in the warehouse and in the car. Inside, the
 	# warehouse hums (louder and louder as the nights go by).
 	var wind_target := -26.0 if mode == Mode.CUTSCENE else lerpf(-9.0, -26.0, t)
 	var k := clampf(delta * 2.0, 0.0, 1.0)
 	wind.volume_db = lerpf(wind.volume_db, wind_target, k)
 	hum.volume_db = lerpf(hum.volume_db, lerpf(-40.0, -18.0 + GameState.dread() * 3.0, t), k)
-	if inside_now and mode == Mode.WALK and station == Station.EMPTY and not _told_to_order:
+	if inside_now and mode == Mode.WALK and station == Station.EMPTY and not _told_to_order and not GameState.night:
 		_told_to_order = true
 		_show_message("Order a cube at the terminal.")
 
@@ -902,7 +1124,7 @@ func _set_mode(new_mode: Mode, with_sound := true) -> void:
 	keypad.visible = mode == Mode.KEYPAD
 	terminal.visible = mode == Mode.TERMINAL
 	arcade.visible = mode == Mode.ARCADE
-	dialogue.visible = mode == Mode.TALK
+	dialogue.visible = mode == Mode.TALK or mode == Mode.CUTSCENE  # (Hollis's summons: a cutscene)
 	radio_panel.visible = mode == Mode.SOLVE and _radio_open
 	top_hud.visible = mode != Mode.CUTSCENE and mode != Mode.ARCADE and mode != Mode.TALK  # (the arcade covers the screen)
 	_drag_body = null
@@ -936,6 +1158,21 @@ func _update_controls() -> void:
 ## What the elf can use with E, depending on what they look at:
 ## {"text": ..., "do": Callable}, {"text": ...} for a plain remark, or {} for nothing.
 func _find_interaction() -> Dictionary:
+	if GameState.night:
+		return _night_interaction()
+	return _day_interaction()
+
+
+## At night, nothing works: only Hollis, behind the warehouse.
+func _night_interaction() -> Dictionary:
+	if detective and detective.is_aimed_at(player):
+		return {"text": "talk to the detective", "do": _start_night_talk}
+	if not _day_interaction().is_empty():
+		return {"text": "Not tonight. Hollis is waiting behind the warehouse."}
+	return {}
+
+
+func _day_interaction() -> Dictionary:
 	if station == Station.READY and _aims_at(_cube_center(), _cube_width() * 0.75 + 0.25):
 		return {"text": "solve the %dx%d cube" % [current_size, current_size], "do": _set_mode.bind(Mode.SOLVE)}
 	if _aims_at_terminal():
@@ -1034,7 +1271,7 @@ func _process(delta: float) -> void:
 			_update_radio_view(false)
 		_update_witness(delta)
 		return
-	if mode == Mode.TALK:
+	if mode == Mode.TALK or _summons:
 		_update_talk_camera(delta)
 	if mode == Mode.WALK:
 		if warehouse.benji.should_scare(player.global_position):
@@ -1046,8 +1283,12 @@ func _process(delta: float) -> void:
 			_start_collapse()
 			return
 		_update_witness(delta)
+		if _should_summon():
+			_start_summons()
+		if _should_meet_hollis():
+			_start_night_talk()
 		if mode != Mode.WALK:
-			return  # (the frightened elf came up: a conversation)
+			return  # (someone came up to talk: a conversation)
 		_update_walk_hud(delta)
 	# The cube floats gently above the station.
 	if station == Station.READY:
@@ -1137,6 +1378,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if not paused and collapse and event.is_action_pressed("ui_accept"):
 		collapse.skip()  # Enter: straight to the detective
+		return
+	if not paused and _summons and event.is_action_pressed("ui_accept"):
+		_skip_summons()
 		return
 	if paused or mode == Mode.CUTSCENE:
 		return  # (in the car, Enter and the mouse are handled by arrival.gd)
@@ -1229,6 +1473,8 @@ static func _is_quota_key(event: InputEvent) -> bool:
 ## Debug: today's quota is met at once (GameState.debug_meet_quota()), so the reindeer can
 ## be called at the terminal.
 func _debug_meet_quota() -> void:
+	if GameState.night:
+		return  # (no work tonight)
 	if GameState.quota_met():
 		_show_message("Debug: today's quota is already met.")
 		return
@@ -1700,7 +1946,7 @@ func _set_paused(value: bool) -> void:
 		collapse.set_paused(value)
 	if is_instance_valid(witness):
 		witness.set_paused(value)
-	for tween: Tween in [_wake_tween, _home_tween, _scare_tween, _talk_tween]:
+	for tween: Tween in [_wake_tween, _home_tween, _scare_tween, _talk_tween, _summons_tween]:
 		if tween and tween.is_valid():
 			if value:
 				tween.pause()
@@ -1743,6 +1989,10 @@ func _label(text: String, font_size: int, color: Color) -> Label:
 
 func _refresh_ui() -> void:
 	money_label.text = "Gold: %d" % GameState.money
+	if GameState.night:
+		quota_label.text = "Night   Meet Hollis behind the warehouse"
+		quota_label.add_theme_color_override("font_color", Color(0.7, 0.78, 1.0))
+		return
 	var day := "Day %d   " % GameState.day
 	var met := GameState.quota_met()
 	if pickup:

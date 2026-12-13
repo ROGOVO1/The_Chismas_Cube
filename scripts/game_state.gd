@@ -62,6 +62,12 @@ var saw_collapse := false
 ## The second day, a frightened elf came to the station (witness.gd): 0 not yet, 1 the elf
 ## brushed it off (it walked away crying), 2 the elf told it it would be all right.
 var witness_answer := 0
+## At the end of the second day, Detective Hollis asked the elf to come behind the
+## warehouse that night (main.gd's summons). Only once.
+var hollis_asked := false
+## The night before day 3: the elf goes back to the warehouse, in the dark, to meet Hollis
+## behind it (main.gd). No work, no games: only that. It ends with day 3's morning.
+var night := false
 
 
 func _ready() -> void:
@@ -130,6 +136,7 @@ func next_day() -> void:
 	day += 1
 	day_earned = 0
 	arrived = false
+	night = day == 3  # (before day 3: the night behind the warehouse)
 	save_game()
 	day_changed.emit()
 
@@ -175,6 +182,17 @@ func mark_witness(answer: int) -> void:
 	save_game()
 
 
+func mark_hollis_asked() -> void:
+	hollis_asked = true
+	save_game()
+
+
+## The night is over: the next time, it is day 3's morning (waking up at home).
+func end_night() -> void:
+	night = false
+	save_game()
+
+
 func mark_gate_open() -> void:
 	arrived = true
 	gate_open = true
@@ -201,6 +219,8 @@ func save_game() -> void:
 	cfg.set_value("game", "heard_runner", heard_runner)
 	cfg.set_value("game", "saw_collapse", saw_collapse)
 	cfg.set_value("game", "witness_answer", witness_answer)
+	cfg.set_value("game", "hollis_asked", hollis_asked)
+	cfg.set_value("game", "night", night)
 	cfg.save(SAVE_PATH)
 
 
@@ -228,6 +248,8 @@ func load_game() -> void:
 	heard_runner = cfg.get_value("game", "heard_runner", false) == true
 	saw_collapse = cfg.get_value("game", "saw_collapse", false) == true
 	witness_answer = clampi(_read_int(cfg, "witness_answer"), 0, 2)
+	hollis_asked = cfg.get_value("game", "hollis_asked", false) == true
+	night = cfg.get_value("game", "night", false) == true
 
 
 func _read_int(cfg: ConfigFile, key: String) -> int:
@@ -248,6 +270,8 @@ func reset_save() -> void:
 	heard_runner = false
 	saw_collapse = false
 	witness_answer = 0
+	hollis_asked = false
+	night = false
 	save_game()
 	money_changed.emit(money)
 	day_changed.emit()

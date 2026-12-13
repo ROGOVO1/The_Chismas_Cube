@@ -77,6 +77,21 @@ Then you are back at your cube. It comes once (your answer is saved: `scripts/wi
 the conversation box in `scripts/dialogue_ui.gd`). If you leave the station before it gets to
 you, it waits in front of it, staring; walk up to it, or go back to your cube.
 
+**At the end of the day**, once you call the reindeer, Hollis leaves the body and walks over
+to you: *"Hey. I need you tonight."* ... *"Come behind the warehouse. I need to talk to you."*
+Then they go back to the body (**Enter** skips it).
+
+### The night before day 3
+
+After day 2, you don't wake up in bed: **THE NIGHT BEFORE DAY 3**. You couldn't sleep, and
+you walked back through the forest. You stand in front of the gate, in the dark: a black sky,
+a cold moon, the snow blue under it, no music, only the wind. Nothing works tonight: no
+cubes, no terminal, no arcade, nobody to talk to ("Not tonight. Hollis is waiting behind the
+warehouse."). Go round the warehouse (along its right side) to its back: Hollis waits there
+in the dark, their flashlight on the snow, their face lit from below. Come close, and they
+tell you what they found. Then you walk home... and day 3 begins in your bed. If you quit
+during the night, the night starts again (it is saved).
+
 ## Arriving at the warehouse
 
 Every day, you **wake up in your bed**, in your little wooden house ("DAY 2" on the black
@@ -228,6 +243,7 @@ bodies are only animated while they are on screen (every other frame when far aw
 | Jump | Space |
 | Zoom in a little (hold) | C |
 | Use what you aim at (terminal, cube, mat, code keypad), talk to an elf, to Benji or to the detective | E |
+| Skip a cutscene (waking up, the collapse, Hollis's summons, the night's title) | Enter |
 | Get out of the car (on arrival) | E |
 | Get in the reindeer's car and go home (quota met, reindeer called) | E |
 | Pause (resume, settings, menu) | Esc |
@@ -421,7 +437,7 @@ scripts/benji.gd        Benji Pell at the door: his two models (calm, armed), th
 scripts/runner.gd       Day 1, on the way to the car: someone runs at the elf in the dark (sounds only)
 scripts/victim.gd       Day 2: the elf by the fire, and its collapse (posed by the cutscene's clock)
 scripts/collapse.gd     Day 2's cutscene: the collapse, the shock, the phone call to Santa, one hour later
-scripts/detective.gd    Day 2: Detective Hollis, over the body (flashlight, lines)
+scripts/detective.gd    Day 2: Detective Hollis, over the body (flashlight, lines, walking); the night: behind the warehouse
 scripts/witness.gd      Day 2: the frightened elf who comes to the station while you solve
 scripts/dialogue_ui.gd  A conversation box with answers to choose (the frightened elf)
 scripts/cube_coach.gd   Benji's radio: reads a cube, finds the step it is at, says how to do it (real moves)
